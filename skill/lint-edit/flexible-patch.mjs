@@ -1,4 +1,4 @@
-// 四级去空白保缩进容错替换器与裸省略占位写前阻断原语（伴生子模块，继承 shared-primitives 归属，<= 210 行）
+// 四级去空白保缩进容错替换器、ACI 歧义/近邻上下文回显与裸省略阻断原语（伴生子模块，<= 250 行）
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
 import { executeFlexiblePatchBatch } from './flexible-patch-batch.mjs';
@@ -149,13 +149,57 @@ export function applyFlexibleReplacement(sourceText, oldStr, newStr, opts = {}) 
   const content = eol === '\r\n' ? stageRes.normContent.replace(/\n/g, '\r\n') : stageRes.normContent;
   return { ok: true, strategy: stageRes.strategy, occurrences: stageRes.occurrences, unescaped, eol, matchLine: stageRes.matchLine, content };
 }
-function fpDescribeFail(r) {
-  if (r.reasonCode === 'AMBIGUOUS_MATCH') return `命中 ${r.occurrences} 处歧义候选（行 ${r.matchLines.join(', ')}）`;
-  return r.reasonCode === 'OMISSION_PLACEHOLDER_BLOCKED' ? `阻断省略删码占位符 [${r.placeholders.join(', ')}]` : '未找到匹配的 old 片段';
+function fpFindEnclosingSymbol(srcLines, zeroIdx) {
+  for (let i = zeroIdx; i >= Math.max(0, zeroIdx - 120); i--) {
+    const m = srcLines[i].match(/(?:export\s+)?(?:async\s+)?(?:function|class)\s+([A-Za-z_$][\w$]*)|(?:const|let)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:async\s*)?(?:\(|function)/);
+    if (m) return `${m[1] || m[2]} @ L${i + 1}`;
+  }
+  return null;
+}
+function fpBuildCandidateSnippets(normSource, lineNums, spanLen) {
+  const srcLines = normSource.split('\n');
+  return (lineNums || []).slice(0, 4).map((ln) => {
+    const z = Math.max(0, ln - 1), from = Math.max(0, z - 2), to = Math.min(srcLines.length - 1, z + Math.max(1, spanLen) + 1);
+    const scope = fpFindEnclosingSymbol(srcLines, z);
+    const preview = srcLines.slice(from, to + 1).map((txt, off) => `    L${from + off + 1}: ${txt.slice(0, 110)}`);
+    return { line: ln, scope, preview };
+  });
+}
+function fpFindNearMissLines(normSource, normOld) {
+  const firstAnchor = normOld.split('\n').map((l) => l.trim()).find((l) => l.length >= 6) || '';
+  const wantToks = new Set((firstAnchor.match(/[A-Za-z_$][\w$]{2,}/g) || []));
+  if (wantToks.size === 0) return [];
+  const scored = normSource.split('\n').map((line, i) => {
+    const has = (line.match(/[A-Za-z_$][\w$]{2,}/g) || []).filter((t) => wantToks.has(t)).length;
+    return { lineNo: i + 1, score: has / wantToks.size };
+  }).filter((x) => x.score >= 0.5).sort((a, b) => b.score - a.score);
+  return scored.slice(0, 2).map((x) => x.lineNo);
+}
+export function enrichPatchFailureDiagnostics(sourceText, oldText, patchRes) {
+  const normSrc = String(sourceText ?? '').replace(/\r\n/g, '\n');
+  const normOld = String(oldText ?? '').replace(/\r\n/g, '\n');
+  const span = Math.max(1, normOld.split('\n').length);
+  if (patchRes.reasonCode === 'AMBIGUOUS_MATCH') {
+    return { ...patchRes, candidates: fpBuildCandidateSnippets(normSrc, patchRes.matchLines, span) };
+  }
+  if (patchRes.reasonCode === 'NOT_FOUND') {
+    const near = fpFindNearMissLines(normSrc, normOld);
+    return { ...patchRes, nearMissLines: near, candidates: fpBuildCandidateSnippets(normSrc, near, 1) };
+  }
+  return patchRes;
+}
+export function formatPatchFailureDetail(r) {
+  if (r.reasonCode === 'OMISSION_PLACEHOLDER_BLOCKED') return `阻断省略删码占位符 [${r.placeholders.join(', ')}]`;
+  const cands = (r.candidates || []).map((c) => `  · 候选 L${c.line}${c.scope ? ` (位于 ${c.scope})` : ''}：\n${c.preview.join('\n')}`);
+  if (r.reasonCode === 'AMBIGUOUS_MATCH') {
+    return [`命中 ${r.occurrences} 处歧义候选（行 ${(r.matchLines || []).join(', ')}），请将相邻唯一行并入 oldText：`, ...cands].join('\n');
+  }
+  const hint = cands.length ? ['\n  最近似锚点参考（请核对变量名/上下文）：', ...cands].join('\n') : '';
+  return `未找到匹配的 old 片段${hint}`;
 }
 function fpFormatFailure(rel, patchRes, asJson) {
-  const payload = { ok: false, exitCode: 1, file: rel, reasonCode: patchRes.reasonCode, occurrences: patchRes.occurrences || 0, matchLines: patchRes.matchLines, placeholders: patchRes.placeholders };
-  return asJson ? { exitCode: 1, report: payload, stdout: JSON.stringify(payload, null, 2) } : { exitCode: 1, report: payload, stderr: `✗ patch-edit 失败 (${rel}) [${patchRes.reasonCode}]：${fpDescribeFail(patchRes)}` };
+  const payload = { ok: false, exitCode: 1, file: rel, reasonCode: patchRes.reasonCode, occurrences: patchRes.occurrences || 0, matchLines: patchRes.matchLines, nearMissLines: patchRes.nearMissLines, candidates: patchRes.candidates, placeholders: patchRes.placeholders };
+  return asJson ? { exitCode: 1, report: payload, stdout: JSON.stringify(payload, null, 2) } : { exitCode: 1, report: payload, stderr: `✗ patch-edit 失败 (${rel}) [${patchRes.reasonCode}]：${formatPatchFailureDetail(patchRes)}` };
 }
 function fpFormatSuccess(rel, payload, asJson) {
   if (asJson) return { exitCode: payload.exitCode, report: payload, stdout: JSON.stringify(payload, null, 2) };
@@ -179,14 +223,14 @@ export function executeFlexibleFilePatch(projectRoot, opts = {}) {
     return { exitCode: 3, stderr: `patch-edit 读取 --spec 失败：${e.message}` };
   }
   if (Array.isArray(resolved.patches)) {
-    return executeFlexiblePatchBatch(projectRoot, resolved.patches, resolved, applyFlexibleReplacement);
+    return executeFlexiblePatchBatch(projectRoot, resolved.patches, resolved, applyFlexibleReplacement, { enrichPatchFailureDiagnostics, formatPatchFailureDetail });
   }
   const { file, oldText, newText, allowMultiple = false, dryRun = false, json = false, runLint = null } = resolved;
   if (!file || typeof oldText !== 'string' || typeof newText !== 'string') return { exitCode: 3, stderr: '用法：donegate patch-edit <file> --old <oldText> --new <newText> | --spec <patch.json|-> [--dry-run] [--json]' };
   const rootAbs = resolve(projectRoot), abs = resolve(rootAbs, file), rel = relative(rootAbs, abs).split(sep).join('/');
   if (!rel || isAbsolute(rel) || rel.startsWith('..') || !existsSync(abs)) return { exitCode: 3, stderr: `patch-edit 目标文件不存在或越出仓库根目录：${file}` };
   const beforeText = readFileSync(abs, 'utf8'), patchRes = applyFlexibleReplacement(beforeText, oldText, newText, { allowMultiple });
-  if (!patchRes.ok) return fpFormatFailure(rel, patchRes, json);
+  if (!patchRes.ok) return fpFormatFailure(rel, enrichPatchFailureDiagnostics(beforeText, oldText, patchRes), json);
   if (!dryRun) writeFileSync(abs, patchRes.content, 'utf8');
   const beforeLines = fpPhysLines(beforeText), afterLines = fpPhysLines(patchRes.content);
   const lint = (!dryRun && typeof runLint === 'function') ? runLint(rootAbs, [rel]) : null, exitCode = lint && lint.exitCode !== 0 ? lint.exitCode : 0;

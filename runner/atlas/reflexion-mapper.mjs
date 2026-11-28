@@ -242,6 +242,7 @@ function rfxBuildSingleL2Card(sf, sIdx, subflows, sfProgById, fn, ctx) {
   const progById = new Map((sfProg.steps || []).map((k) => [k.id, k]));
   const l3Nodes = steps.map((stNode, kIdx) => rfxBuildSingleL3Card(stNode, kIdx, sf, progById, stepIds, { fn, ...ctx }));
   const hasSteps = l3Nodes.length > 0;
+  const sfModPaths = new Set(l3Nodes.flatMap((n) => (n.modules || []).map((m) => m.path)).filter(Boolean));
   const contracts = fn.contracts || [];
   const wfNote = sf.workflowSlot ? ` · 装备 ${sf.workflowSlot}` : '';
   return {
@@ -264,7 +265,7 @@ function rfxBuildSingleL2Card(sf, sIdx, subflows, sfProgById, fn, ctx) {
     reflexionState: rfxStates[sf.id] || REFLEXION_STATES.CONVERGENT,
     xray: (xrayByNodeId && xrayByNodeId[sf.id]) || null,
     customProgressLabel: rfxFormatProgLabel(sfProg),
-    codeCapsule: { moduleCount: Math.max(1, stageMods.length), sharedCount: 0, scopePaths },
+    codeCapsule: { moduleCount: Math.max(1, sfModPaths.size || l3Nodes.length), sharedCount: 0, scopePaths },
     subgraph: hasSteps ? { nodes: l3Nodes, groups: [], _entryMap: [], _exitMap: [] } : null,
     ...rfxApplySavedBox(savedLayouts[sf.id] || {}, 64 + sIdx * 320, 104, 268),
     nextIds: sIdx + 1 < subflows.length ? [subflows[sIdx + 1].id] : [],
@@ -307,6 +308,7 @@ function rfxBuildSingleL1StageCard(fn, idx, fnIdSet, baseCtx) {
     subgraph: hasL2 ? { nodes: l2Nodes, groups: [], _entryMap: [], _exitMap: [] } : null,
     ...rfxApplySavedBox(savedLayouts[fn.id] || {}, 64 + idx * 332, 96, 274),
     nextIds: (Array.isArray(fn.after) ? fn.after : []).filter((tid) => fnIdSet.has(tid) && tid !== fn.id),
+    stageModules: stageMods.map((m) => ({ name: m.humanTitle || m.path, role: '模块', state: 'ok', path: m.path })),
     modules: hasL2 ? [] : rfxMapStepModules({ id: fn.id, title: fn.title, kind: 'step', anchors: [] }, stProg, stageMods, scopePaths[0])
   };
 }

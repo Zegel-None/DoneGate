@@ -204,16 +204,48 @@ function dgaEstimateRepoSourceTokens(root, allFiles) {
   return Math.ceil(bytes / 4);
 }
 
+function dgaEnrichModuleList(mods, fileHeaders, fileOwners, hasIntentFile) {
+  return (mods || []).map((m) => {
+    const isVirtualIntent = m.path === 'INTENT.md' && !hasIntentFile;
+    const fullHeader = isVirtualIntent ? `${m.name}（画布虚拟立约起点，执行 donegate init 后生成实体 INTENT.md）` : (fileHeaders[m.path] || m.name);
+    return { ...m, fullHeader, ownerContracts: (fileOwners.get(m.path) || []).filter(Boolean) };
+  });
+}
+
 function dgaEnrichDomainTree(nodes, fileHeaders, fileOwners, hasIntentFile) {
-  return (nodes || []).map((nd) => ({
-    ...nd,
-    subgraph: nd.subgraph ? { ...nd.subgraph, nodes: dgaEnrichDomainTree(nd.subgraph.nodes, fileHeaders, fileOwners, hasIntentFile) } : undefined,
-    modules: (nd.modules || []).map((m) => {
-      const isVirtualIntent = m.path === 'INTENT.md' && !hasIntentFile;
-      const fullHeader = isVirtualIntent ? `${m.name}（画布虚拟立约起点，执行 donegate init 后生成实体 INTENT.md）` : (fileHeaders[m.path] || m.name);
-      return { ...m, fullHeader, ownerContracts: (fileOwners.get(m.path) || []).filter(Boolean) };
-    })
-  }));
+  return (nodes || []).map((nd) => {
+    const subNodes = nd.subgraph ? dgaEnrichDomainTree(nd.subgraph.nodes, fileHeaders, fileOwners, hasIntentFile) : null;
+    let companionModules = [];
+    if (subNodes && Array.isArray(nd.stageModules) && nd.stageModules.length > 0) {
+      const mountedList = [];
+      dgaCollectHsNodeModulePaths(subNodes, mountedList);
+      const mounted = new Set(mountedList);
+      const rest = nd.stageModules.filter((m) => m.path && !mounted.has(m.path));
+      companionModules = dgaEnrichModuleList(rest, fileHeaders, fileOwners, hasIntentFile);
+    }
+    return {
+      ...nd,
+      subgraph: subNodes ? { ...nd.subgraph, nodes: subNodes } : undefined,
+      modules: dgaEnrichModuleList(nd.modules, fileHeaders, fileOwners, hasIntentFile),
+      companionModules
+    };
+  });
+}
+
+function dgaBuildInfraDomainNode(infraTray, allFiles, fileOwners, nextOrder) {
+  if (!infraTray || !Array.isArray(infraTray.items) || infraTray.items.length === 0) return null;
+  const cids = infraTray.items.map((it) => it.id);
+  const cidSet = new Set(cids);
+  const infraFiles = [...allFiles].sort().filter((f) => (fileOwners.get(f) || []).some((c) => cidSet.has(c)));
+  return {
+    id: 'infra-foundation-tray',
+    step: String(nextOrder).padStart(2, '0'),
+    title: '公共原语与共享依赖底座支撑仓',
+    contractIds: cids,
+    codeCapsule: { moduleCount: infraFiles.length, sharedCount: 0, scopePaths: infraTray.items.flatMap((i) => i.scopePaths || []) },
+    nextIds: [],
+    modules: infraFiles.map((f) => ({ name: f, path: f, role: '底座', state: 'ok' }))
+  };
 }
 
 function dgaSlimGraphProjection(graph) {
@@ -238,9 +270,12 @@ function dgaComputeFullIndex(root, cliPrefix) {
   const atlas = buildProjectAtlas(root);
   const graph = discoverHermeticGraph(root);
   const gaps = collectGapsList(root, computeProjectStatus(root));
-  const hsNodes = atlas.workbench?.hostSandbox?.nodes || [];
+  const rawHsNodes = atlas.workbench?.hostSandbox?.nodes || [];
+  const infraTray = atlas.workbench?.hostSandbox?.infraTray || null;
   const gNodes = graph.nodes || [];
-  const { allFiles, fileOwners } = dgaCollectProjectFileOwners(root, gNodes, hsNodes);
+  const { allFiles, fileOwners } = dgaCollectProjectFileOwners(root, gNodes, rawHsNodes);
+  const infraNode = dgaBuildInfraDomainNode(infraTray, allFiles, fileOwners, rawHsNodes.length + 1);
+  const hsNodes = infraNode ? [...rawHsNodes, infraNode] : rawHsNodes;
   const fileHeaders = dgaCollectFileHeaders(root, allFiles);
   const isZeroContract = gNodes.length === 0;
   const hubInput = isZeroContract ? dgaBuildDomainOwnerMap(hsNodes) : { ownerMap: fileOwners, groupIds: gNodes.map((n) => n.id) };

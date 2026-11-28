@@ -172,6 +172,10 @@ export function renderDomainOrContract(dom, con, stubsFlag, hasContracts, compac
   const L = [`=== 业务域 Zoom-1 展开: [${dom.step}] ${dom.title} (共 ${count} 项 | 归属: ${ownerLabel}) ===`];
   if (dom.subgraph?.nodes?.length) {
     ckrAppendDomainNodes(L, dom.subgraph.nodes, dom.step, ownerFallback, compact);
+    if (dom.companionModules?.length > 0) {
+      L.push(`\n[${dom.step}.伴生受辖源码] 同阶段契约其余受辖模块 (归属: ${ownerLabel} | 项数: ${dom.companionModules.length})`);
+      for (const m of dom.companionModules) L.push(ckrFormatModuleLine(m, ownerFallback, compact, true));
+    }
   } else {
     for (const m of dom.modules || []) {
       L.push(ckrFormatModuleLine(m, ownerFallback, compact, false));

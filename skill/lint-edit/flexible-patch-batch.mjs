@@ -29,7 +29,7 @@ function fpbFormatBatchFailure(errPayload, asJson) {
   return { exitCode: errPayload.exitCode, report: errPayload, stderr: errPayload.message };
 }
 
-function fpbApplySingleItemToBuffer(idx, rawItem, rootAbs, state, applySingleFn) {
+function fpbApplySingleItemToBuffer(idx, rawItem, rootAbs, state, applySingleFn, diagFns) {
   const norm = fpbNormalizeItem(rawItem);
   if (!norm) {
     return { ok: false, exitCode: 3, patchIndex: idx, message: `patch-edit 批处理第 ${idx + 1} 项缺少合法 file/oldText/newText` };
@@ -44,16 +44,22 @@ function fpbApplySingleItemToBuffer(idx, rawItem, rootAbs, state, applySingleFn)
     state.absByRel.set(loc.rel, loc.abs);
     state.beforeLinesByRel.set(loc.rel, fpbPhysLines(initTxt));
   }
-  const res = applySingleFn(state.buffers.get(loc.rel), norm.oldText, norm.newText, { allowMultiple: norm.allowMultiple });
+  const curBuf = state.buffers.get(loc.rel);
+  const res = applySingleFn(curBuf, norm.oldText, norm.newText, { allowMultiple: norm.allowMultiple });
   if (!res.ok) {
+    const rich = diagFns?.enrichPatchFailureDiagnostics ? diagFns.enrichPatchFailureDiagnostics(curBuf, norm.oldText, res) : res;
+    const detail = diagFns?.formatPatchFailureDetail ? `：${diagFns.formatPatchFailureDetail(rich)}` : '';
     return {
       ok: false,
       exitCode: 1,
       patchIndex: idx,
       file: loc.rel,
-      reasonCode: res.reasonCode,
-      occurrences: res.occurrences || 0,
-      message: `✗ patch-edit 原子批处理中止于第 ${idx + 1} 项 (${loc.rel}) [${res.reasonCode}]（磁盘文件零改动）`
+      reasonCode: rich.reasonCode,
+      occurrences: rich.occurrences || 0,
+      matchLines: rich.matchLines,
+      nearMissLines: rich.nearMissLines,
+      candidates: rich.candidates,
+      message: `✗ patch-edit 原子批处理中止于第 ${idx + 1} 项 (${loc.rel}) [${rich.reasonCode}]（磁盘文件零改动）${detail}`
     };
   }
   state.buffers.set(loc.rel, res.content);
@@ -80,7 +86,7 @@ function fpbFormatBatchOutcome(state, dryRun, lint, asJson) {
   return out;
 }
 
-export function executeFlexiblePatchBatch(projectRoot, rawPatches, opts, applySingleFn) {
+export function executeFlexiblePatchBatch(projectRoot, rawPatches, opts, applySingleFn, diagFns = null) {
   const rootAbs = resolve(projectRoot);
   const dryRun = Boolean(opts.dryRun);
   const asJson = Boolean(opts.json);
@@ -89,7 +95,7 @@ export function executeFlexiblePatchBatch(projectRoot, rawPatches, opts, applySi
   }
   const state = { buffers: new Map(), absByRel: new Map(), beforeLinesByRel: new Map(), applied: [] };
   for (let idx = 0; idx < rawPatches.length; idx++) {
-    const err = fpbApplySingleItemToBuffer(idx, rawPatches[idx], rootAbs, state, applySingleFn);
+    const err = fpbApplySingleItemToBuffer(idx, rawPatches[idx], rootAbs, state, applySingleFn, diagFns);
     if (err) return fpbFormatBatchFailure(err, asJson);
   }
   if (!dryRun) {
