@@ -25,17 +25,18 @@ import { cmdHarness } from './harnesses/index.mjs';
 import { cmdLintEdit, lintEditedFiles } from '../skill/lint-edit.mjs';
 import { executeFlexibleFilePatch } from '../skill/lint-edit/flexible-patch.mjs';
 import { cmdPreflight } from '../skill/preflight-subagent.mjs';
+import { executeMechanicalSeal } from './shared/attestation-seal.mjs';
 
 const BOOLEAN_FLAGS = new Set([
   'tree', 'flow', 'signoff', 'allow-dirty', 'human-pass', 'explore', 'discover',
   'open', 'serve', 'skip-gates', 'force-batch', 'legacy', 'json', 'help', 'h',
   'router', 'router-only', 'freeze-stub', 'allow-stub-change', 'allow-cross-scope', 'skip-scope-check', 'receipt', 'node', 'stamp-lease',
   'stubs', 'decisions', 'full', 'skeleton', 'source', 'trace', 'compact', 'fast-sample', 'escapes-regression', 'staged', 'confirm-human',
-  'require-root', 'governance-only', 'no-hooks', 'full-mcp', 'focus-hint', 'dry-run'
+  'require-root', 'governance-only', 'no-hooks', 'full-mcp', 'focus-hint', 'dry-run', 'verify-only'
 ]);
 
 const HELP_TEXT = [
-  'DoneGate V4 CLI（十二条命令 + 十一个驾驶舱、治理流、宿主插件与微门禁快捷入口，四值退出码：0=通过 1=判否 2=事故 3=无法判断）',
+  'DoneGate V4 CLI（十二条命令 + 十二个驾驶舱、治理流、宿主插件、封签与微门禁快捷入口，四值退出码：0=通过 1=判否 2=事故 3=无法判断）',
   '',
   '用法：node runner/donegate.mjs <命令> [参数] [--root <项目根>]',
   '  init [dir] [--discover]                         初始化项目骨架（--discover 自动扫描存量仓建探索态起步契约；已存在退 3）',
@@ -67,7 +68,8 @@ const HELP_TEXT = [
   '· mcp [--root <项目根>] [--require-root] [--governance-only]   启动零依赖 stdio MCP 服务（含 dg_status / dg_slice / dg_lint_edit / dg_check_node）',
   '· flow <list|plan|inspect|diff|run|reset> [flowId] [--staged] [--json]   声明式治理流查看、预演与一键运行（支持 workflow 别名）',
   '· harness <list|status|install|uninstall> [dsh|antigravity|claude-code|codex] [--no-hooks] [--full-mcp] [--json]   可插拔 AI Harness 宿主适配器管理',
-  '· preflight [--stamp-lease] [--expect-branch <b>] [--node <id> | --target-node <id>] [--json]   子代理工作树健康探针（失联即刻退 78 熔断）'
+  '· preflight [--stamp-lease] [--expect-branch <b>] [--node <id> | --target-node <id>] [--json]   子代理工作树健康探针（失联即刻退 78 熔断）',
+  '· seal [--verify-only] [--json]                 隔离运行态缓存并真跑全仓自检，通过后签发 attestations/manifest.json 物料指纹'
 ].join('\n');
 
 function dgConsumeLongFlag(flags, argv, idx) {
@@ -198,6 +200,7 @@ function dgCmdSliceOrGraph(cmd, root, pos, flags) {
     }
     return cmdGraph(root);
   }
+  if (cmd === 'seal') return executeMechanicalSeal(root, { verifyOnly: Boolean(flags['verify-only']), json: Boolean(flags.json) });
   return dgCmdSubagentTools(cmd, root, pos, flags);
 }
 

@@ -18,6 +18,7 @@ import { validateDecisionFiveSections } from './check-decisions.mjs';
 import { detectBareOmissionPlaceholders } from './lint-edit/flexible-patch.mjs';
 import { auditSubagentEditHazards, checkUnclosedBracketBalance } from './lint-edit/header-hazards.mjs';
 import { attachFixHints, resolveLintFixHint } from './lint-edit/remediation.mjs';
+import { auditAtlasInlineAndSubpack } from './lint-edit/atlas-inline-check.mjs';
 
 const JS_LIKE_RE = /\.(mjs|cjs|js|ts|tsx|jsx)$/i;
 const DEFAULT_CORE_LINE_CAP = 350, ADAPTER_LINE_CAP = 90;
@@ -280,6 +281,7 @@ export function lintEditedFiles(projectRoot, targetFiles = [], opts = {}) {
     if (JS_LIKE_RE.test(rel)) {
       leCheckLineRules(rel, raw, isTestOrFixture, fails);
       leCheckInlineScriptRegistry(rel, raw, fails);
+      auditAtlasInlineAndSubpack(root, rel, raw, fails);
     }
     const termRes = scanTerminologyViolations(root, { scopes: [rel] });
     for (const v of termRes.violations || []) {
