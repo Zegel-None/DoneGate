@@ -98,6 +98,8 @@ const WB_DOM_LINES = [
   "      <div id=\"uiboard-stage\" data-ui-owner=\"runner/atlas/wb-uiboard.mjs\" class=\"hidden absolute inset-0 z-30 flex-col\" style=\"background: var(--bg-app);\"></div>",
   "      <!-- ComfyUI Subgraph / Cross-Repo Drill-Down Navigation Bar (Exit via click or Esc!) -->",
   "      <div id=\"drilldown-bar\" data-ui-owner=\"runner/atlas/wb-menus-viewport.mjs\" class=\"hidden absolute top-3 left-3 z-30 px-3 py-1.5 rounded-xl panel-glass text-xs items-center gap-2\" style=\"box-shadow: var(--shadow-sm);\"></div>",
+  "      <div id=\"dg-ghost-anchors\" data-ui-owner=\"runner/atlas/wb-render-cards.mjs\" class=\"hidden pointer-events-none absolute inset-x-3 top-14 z-20 flex items-center justify-between gap-3 text-xs\"></div>",
+  "      <div id=\"dg-infra-tray\" data-ui-owner=\"runner/atlas/wb-render-cards.mjs\" class=\"hidden absolute bottom-3 left-3 z-20 max-w-2xl rounded-xl panel-glass px-3 py-1.5 text-xs\" style=\"box-shadow: var(--shadow-sm);\"></div>",
   "      <div id=\"dg-check-fail-banner\" data-ui-owner=\"runner/atlas/ui-shell.mjs\" class=\"hidden\"></div>",
   "      <!-- World Layer -->",
   "      <div id=\"canvas-world\" class=\"absolute top-0 left-0 origin-top-left\" style=\"will-change: transform;\">",
