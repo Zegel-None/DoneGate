@@ -2,6 +2,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { MAX_PRODUCT_FLOW_DEPTH, isInfraContract } from '../shared/product-flow-schema.mjs';
+import { buildProductXrayIndex } from '../shared/xray-anchor-resolver.mjs';
 
 export const MAX_VISUAL_DEPTH = MAX_PRODUCT_FLOW_DEPTH;
 export const REFLEXION_STATES = Object.freeze({
@@ -146,12 +147,14 @@ export function evaluateProductReflexion(projectRoot, baseAtlas) {
     rfxEvaluateSingleFunction(rootAbs, fn, stProg, redContractIds, exportsByPath, nodeStates, summaryCounts);
   }
 
+  const xrayByNodeId = buildProductXrayIndex(rootAbs, baseAtlas.functions || [], rawContracts, baseAtlas.branches || []);
   return {
     maxVisualDepth: MAX_VISUAL_DEPTH,
     redContractIds: [...redContractIds].sort(),
     nodeStates,
     summaryCounts,
-    infraTray: rfxBuildInfraTray(rawContracts, modules, mech)
+    infraTray: rfxBuildInfraTray(rawContracts, modules, mech),
+    xrayByNodeId
   };
 }
 
@@ -197,7 +200,7 @@ function rfxPrimaryAnchorPath(anchors, scopePaths) {
 }
 
 function rfxBuildSingleL3Card(stNode, kIdx, sf, progById, stepIds, ctx) {
-  const { fn, scopePaths, stageMods, rfxStates, colorKey, savedLayouts } = ctx;
+  const { fn, scopePaths, stageMods, rfxStates, xrayByNodeId, colorKey, savedLayouts } = ctx;
   const kProg = progById.get(stNode.id) || DEFAULT_PROG;
   const mods = rfxMapStepModules(stNode, kProg, stageMods, scopePaths[0]);
   const contracts = fn.contracts || [];
@@ -222,6 +225,7 @@ function rfxBuildSingleL3Card(stNode, kIdx, sf, progById, stepIds, ctx) {
     mechanicalRung: kProg.rung,
     worstStatus: kProg.worstStatus,
     reflexionState: rfxStates[stNode.id] || REFLEXION_STATES.CONVERGENT,
+    xray: (xrayByNodeId && xrayByNodeId[stNode.id]) || null,
     customProgressLabel: rfxFormatProgLabel(kProg),
     codeCapsule: { moduleCount: Math.max(1, mods.length), sharedCount: 0, scopePaths },
     ...rfxApplySavedBox(savedLayouts[stNode.id] || {}, 64 + kIdx * 312, 112, 262),
@@ -231,7 +235,7 @@ function rfxBuildSingleL3Card(stNode, kIdx, sf, progById, stepIds, ctx) {
 }
 
 function rfxBuildSingleL2Card(sf, sIdx, subflows, sfProgById, fn, ctx) {
-  const { scopePaths, stageMods, rfxStates, colorKey, savedLayouts } = ctx;
+  const { scopePaths, stageMods, rfxStates, xrayByNodeId, colorKey, savedLayouts } = ctx;
   const sfProg = sfProgById.get(sf.id) || DEFAULT_PROG;
   const steps = Array.isArray(sf.steps) ? sf.steps : [];
   const stepIds = new Set(steps.map((s) => s.id));
@@ -258,6 +262,7 @@ function rfxBuildSingleL2Card(sf, sIdx, subflows, sfProgById, fn, ctx) {
     mechanicalRung: sfProg.rung,
     worstStatus: sfProg.worstStatus,
     reflexionState: rfxStates[sf.id] || REFLEXION_STATES.CONVERGENT,
+    xray: (xrayByNodeId && xrayByNodeId[sf.id]) || null,
     customProgressLabel: rfxFormatProgLabel(sfProg),
     codeCapsule: { moduleCount: Math.max(1, stageMods.length), sharedCount: 0, scopePaths },
     subgraph: hasSteps ? { nodes: l3Nodes, groups: [], _entryMap: [], _exitMap: [] } : null,
@@ -268,7 +273,7 @@ function rfxBuildSingleL2Card(sf, sIdx, subflows, sfProgById, fn, ctx) {
 }
 
 function rfxBuildSingleL1StageCard(fn, idx, fnIdSet, baseCtx) {
-  const { rawById, mechById, rfxStates, savedLayouts, modules } = baseCtx;
+  const { rawById, mechById, rfxStates, xrayByNodeId, savedLayouts, modules } = baseCtx;
   const stProg = mechById.get(fn.id) || DEFAULT_PROG;
   const contracts = fn.contracts || [];
   const scopePaths = [...new Set(contracts.flatMap((cid) => rawById.get(cid)?.scope || []).map(rfxNormScope).filter(Boolean))];
@@ -276,7 +281,7 @@ function rfxBuildSingleL1StageCard(fn, idx, fnIdSet, baseCtx) {
   const colorKey = STAGE_PALETTE[idx % STAGE_PALETTE.length];
   const subflows = Array.isArray(fn.subflows) ? fn.subflows : [];
   const sfProgById = new Map((stProg.subflows || []).map((s) => [s.id, s]));
-  const ctx = { scopePaths, stageMods, rfxStates, colorKey, savedLayouts };
+  const ctx = { scopePaths, stageMods, rfxStates, xrayByNodeId, colorKey, savedLayouts };
   const l2Nodes = subflows.map((sf, sIdx) => rfxBuildSingleL2Card(sf, sIdx, subflows, sfProgById, fn, ctx));
   const hasL2 = l2Nodes.length > 0;
   return {
@@ -296,6 +301,7 @@ function rfxBuildSingleL1StageCard(fn, idx, fnIdSet, baseCtx) {
     mechanicalRung: stProg.rung,
     worstStatus: stProg.worstStatus,
     reflexionState: rfxStates[fn.id] || REFLEXION_STATES.CONVERGENT,
+    xray: (xrayByNodeId && xrayByNodeId[fn.id]) || null,
     customProgressLabel: rfxFormatProgLabel(stProg),
     codeCapsule: { moduleCount: Math.max(1, stageMods.length), sharedCount: 0, scopePaths },
     subgraph: hasL2 ? { nodes: l2Nodes, groups: [], _entryMap: [], _exitMap: [] } : null,
@@ -313,6 +319,7 @@ export function buildProductFlowWorkbenchNodes(baseAtlas, savedState = {}) {
     rawById: new Map((baseAtlas.rawContracts || []).map((c) => [c.id, c])),
     mechById: new Map((baseAtlas.mechanicalProgress?.stages || []).map((s) => [s.id, s])),
     rfxStates: baseAtlas.reflexion?.nodeStates || {},
+    xrayByNodeId: baseAtlas.reflexion?.xrayByNodeId || {},
     savedLayouts: savedState.hostNodeLayouts || {},
     modules: baseAtlas.modules || []
   };
