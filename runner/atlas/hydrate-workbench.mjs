@@ -8,6 +8,7 @@ import { readUiToolchainStatus } from '../dsh/uiboard/index.mjs';
 import { buildGovernanceSummaryPayload } from '../dsh/autopilot/index.mjs';
 import { WB_PRESET_TEMPLATE_TRAITS } from './wb-catalog.mjs';
 import { buildAdaptiveBusinessHierarchy } from './modularity-hierarchy.mjs';
+import { buildProductFlowWorkbenchNodes } from './reflexion-mapper.mjs';
 
 const DG_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const SMALL_PROJECT_MODULE_LIMIT = 18;
@@ -56,7 +57,7 @@ const ADAPTER_HUMAN_META = {
 
 const HYD_WB_SUBUNIT_RULES = [
   { match: (p) => !p.includes('/'), key: 'root', title: '项目基础设置与测试开关', scope: './', tier: 0 },
-  { match: (p) => /^runner\/[^/]+$/.test(p), key: 'runner', title: '接收指令并启动各项检查', scope: 'runner/', tier: 1 },
+  { match: (p) => p.startsWith('runner/') && p.indexOf('/', 7) === -1, key: 'runner', title: '接收指令并启动各项检查', scope: 'runner/', tier: 1 },
   { match: (p) => p.startsWith('runner/core/') && /\/(?:cmd-|commands-|progress\.|dashboard\.)/.test(p), key: 'core-cmds', title: '记录每项功能的完成进度', scope: 'runner/core/', tier: 2 },
   { match: (p) => p.startsWith('runner/core/') && /\/(?:ast-stub|barrel-stub|context-router|hermetic-capsule|dom-wiring|graph-edges|node-micro-gate)/.test(p), key: 'core-slice', title: '只挑相关文件发给 AI', scope: 'runner/core/', tier: 3 },
   { match: (p) => p.startsWith('runner/core/'), key: 'core-verdict', title: '真跑测试打分并留存记录', scope: 'runner/core/', tier: 4 },
@@ -419,14 +420,21 @@ function buildHostSandboxFromAtlas(baseAtlas, savedState, projectRoot = null) {
   const codeUnitNodes = sortedUnits.map((unit, idx) => hydWbBuildHostUnitNode(unit, idx, ctx));
   const absProj = projectRoot ? resolve(projectRoot) : null;
   const hasInitializedIntent = Boolean(absProj && (existsSync(join(absProj, 'INTENT.md')) || existsSync(join(absProj, 'contracts')) || existsSync(join(absProj, 'donegate', 'SKILL.md'))));
-  const businessNodes = buildAdaptiveBusinessHierarchy(codeUnitNodes, savedState, hasInitializedIntent);
+  const productNodes = buildProductFlowWorkbenchNodes(baseAtlas, savedState);
+  const productMode = productNodes.length > 0;
+  const businessNodes = productMode ? productNodes : buildAdaptiveBusinessHierarchy(codeUnitNodes, savedState, hasInitializedIntent);
+  const infraTray = baseAtlas.reflexion?.infraTray || { count: 0, totalPct: null, worstStatus: 'SEALED', items: [] };
   return {
     id: 'host-workspace',
     name: `${baseAtlas.project.name}（当前本仓）`,
     repoSlug: `local/${baseAtlas.project.name}`,
     isHost: true,
     readonly: false,
-    tip: `${baseAtlas.project.summary} · 按模块度内聚增益自适应折叠业务流，支持原地展开与代码架构透视`,
+    productMode,
+    infraTray,
+    tip: productMode
+      ? `${baseAtlas.project.summary} · 三级产品价值流视图（底层支撑底座已归入底部托盘）`
+      : `${baseAtlas.project.summary} · 按模块度内聚增益自适应折叠业务流，支持原地展开与代码架构透视`,
     nodes: businessNodes,
     codeUnitNodes,
     groups: Array.isArray(savedState.hostGroups) ? savedState.hostGroups : []

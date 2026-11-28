@@ -326,10 +326,11 @@ function buildGenericSubgraphTitle(memberNodes, scopePaths, usedTitles, allIds =
   const cleanSecond = String(memberNodes[1]?.title || '').replace(/\s*[·(（].*$/, '').trim();
   const scopeHint = (scopePaths || []).map((s) => s.replace(/^\.?\//, '').replace(/\/+$/, '')).find(Boolean) || '';
   let cand = cleanSecond && cleanFirst.length + cleanSecond.length <= 16
-    ? `${cleanFirst}与${cleanSecond}`
-    : `${cleanFirst}等环节`;
-  if (usedTitles.has(cand) && scopeHint) cand = `${cleanFirst} (${scopeHint})`;
-  return cand;
+      ? `${cleanFirst}与${cleanSecond}`
+      : `${cleanFirst}等环节`;
+    if (usedTitles.has(cand) && scopeHint) cand = `${cleanFirst} (${scopeHint})`;
+    if (usedTitles.has(cand)) cand = `${cand} · 子环节${usedTitles.size + 1}`;
+    return cand;
 }
 
 function deriveSubgraphMeta(memberNodes, scopePaths, depth, seqIdx, usedTitles, usedIds) {
@@ -585,11 +586,11 @@ function buildMultiMemberGroupRecord(rawMembers, memberIdxs, depth, gIdx, usedTi
     ...m,
     nextIds: (m.nextIds || []).filter((tid) => memberIdSet.has(tid))
   }));
-  const innerHierarchy = scopedMembers.length >= 4
-    ? buildHierarchyRecursive(scopedMembers, depth + 1, {}, usedIds)
+  const meta = deriveSubgraphMeta(scopedMembers, [...new Set(rawMembers.flatMap((m) => m.scopePaths || []))], depth, gIdx, usedTitles, usedIds);
+  const innerHierarchy = (scopedMembers.length >= 4 && depth + 1 < MAX_VISUAL_DEPTH - 1)
+    ? buildHierarchyRecursive(scopedMembers, depth + 1, {}, usedIds, usedTitles)
     : layoutDagLayerNodes(scopedMembers, {});
   const scopePaths = [...new Set(rawMembers.flatMap((m) => m.scopePaths || []))];
-  const meta = deriveSubgraphMeta(innerHierarchy, scopePaths, depth, gIdx, usedTitles, usedIds);
   const contractIds = [...new Set(rawMembers.flatMap((m) => m.contractIds || []))];
   const sharedSum = rawMembers.reduce((s, m) => s + (m.codeCapsule?.sharedCount || 0), 0);
   const modSum = rawMembers.reduce((s, m) => s + (m.codeCapsule?.moduleCount || (m.modules || []).length), 0);
@@ -629,14 +630,14 @@ function buildMultiMemberGroupRecord(rawMembers, memberIdxs, depth, gIdx, usedTi
   };
 }
 
-function buildHierarchyRecursive(nodes, depth, savedState, usedIds = new Set()) {
+export const MAX_VISUAL_DEPTH = 3;
+
+function buildHierarchyRecursive(nodes, depth, savedState, usedIds = new Set(), usedTitles = new Set()) {
   const rootSaved = depth === 0 ? savedState : {};
-  if (nodes.length <= 3 || depth >= 3) return layoutDagLayerNodes(nodes, rootSaved);
+  if (nodes.length <= 3 || depth >= MAX_VISUAL_DEPTH - 1) return layoutDagLayerNodes(nodes, rootSaved);
   const part = partitionByLouvainModularity(nodes, depth);
   const groups = Array.isArray(part) ? part : part.groups;
   if (groups.every((g) => g.length === 1)) return layoutDagLayerNodes(nodes, rootSaved);
-
-  const usedTitles = new Set();
   const groupRecords = groups.map((memberIdxs, gIdx) => {
     const rawMembers = memberIdxs.map((i) => nodes[i]);
     if (rawMembers.length === 1) {
@@ -664,5 +665,6 @@ export function buildAdaptiveBusinessHierarchy(codeUnitNodes, savedState = {}, h
   }
   const leaves = enrichLeafBusinessCapabilityNodes(codeUnitNodes, savedState, hasInitializedIntent);
   const usedIds = new Set(leaves.map((n) => n.id));
-  return buildHierarchyRecursive(leaves, 0, savedState, usedIds);
+  const usedTitles = new Set(leaves.map((n) => String(n.title || '').trim()).filter(Boolean));
+  return buildHierarchyRecursive(leaves, 0, savedState, usedIds, usedTitles);
 }

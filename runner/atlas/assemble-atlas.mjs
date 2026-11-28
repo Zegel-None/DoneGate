@@ -4,6 +4,8 @@ import { basename, join, resolve } from 'node:path';
 import { computeProjectStatus } from '../core/contract.mjs';
 import { readMaybe } from '../../skill/io.mjs';
 import { sha256 } from '../../skill/hash.mjs';
+import { computeProductMechanicalProgress } from '../shared/mechanical-progress.mjs';
+import { evaluateProductReflexion } from './reflexion-mapper.mjs';
 import {
   buildAiPromptForBranch, buildAiPromptForModule, extractHumanTitleFromSource,
   humanKindLabel, humanizeDomainTitle, humanizeVerdictStatus
@@ -128,8 +130,24 @@ function asmAtlasResolvePrimaryLane(lanes) {
   return 'core';
 }
 
+function asmAtlasBuildReachablePairs(activeContracts) {
+  const adj = new Map(activeContracts.map((c) => [c.id, Array.isArray(c.dependsOn) ? c.dependsOn : []]));
+  const infraIds = new Set(activeContracts.filter((c) => c.role === 'infra').map((c) => c.id));
+  const pairs = new Set();
+  for (const c of activeContracts) {
+    for (const inf of infraIds) pairs.add(`${c.id}->${inf}`);
+    const q = [...(adj.get(c.id) || [])], vis = new Set(q);
+    while (q.length > 0) {
+      const cur = q.shift();
+      pairs.add(`${c.id}->${cur}`);
+      for (const nxt of (adj.get(cur) || [])) { if (!vis.has(nxt)) { vis.add(nxt); q.push(nxt); } }
+    }
+  }
+  return pairs;
+}
+
 function asmAtlasEvalEdgeHealth(e, srcM, dstM, declaredPairs, hasActiveContracts) {
-  if (e.kind === 'http-bridge') return 'bridge';
+  if (e.kind === 'http-bridge' || e.kind === 'script-ref') return 'bridge';
   if (srcM?.contractId && dstM?.contractId && srcM.contractId !== dstM.contractId) {
     return declaredPairs.has(`${srcM.contractId}->${dstM.contractId}`) ? 'solid' : 'red';
   }
@@ -139,10 +157,7 @@ function asmAtlasEvalEdgeHealth(e, srcM, dstM, declaredPairs, hasActiveContracts
 
 function asmAtlasEnrichEdges(edges, modules, activeContracts) {
   const modByPath = new Map(modules.map((m) => [m.path, m]));
-  const declaredPairs = new Set();
-  for (const c of activeContracts) {
-    for (const dep of (c.dependsOn || [])) declaredPairs.add(`${c.id}->${dep}`);
-  }
+  const declaredPairs = asmAtlasBuildReachablePairs(activeContracts);
   return edges.map((e) => {
     const srcM = modByPath.get(e.from);
     const dstM = modByPath.get(e.to);
@@ -190,13 +205,16 @@ export function buildProjectAtlas(projectRoot, opts = {}) {
   });
 
   const governedCount = modules.filter((m) => !m.isWild).length;
+  const mechanicalProgress = opts.mechanicalProgress || computeProductMechanicalProgress(root, st);
+  const resolvedTotalPct = opts.totalPct ?? (mechanicalProgress.totalPct ?? 0);
   const baseAtlas = {
-    schemaVersion: '1.1',
+    schemaVersion: '1.2',
     generatedAt: new Date().toISOString(),
     project: {
       name: projectName,
       summary: projectSummary || `自动盘点 ${modules.length} 个代码模块与 ${entryData.entrypoints.length} 处功能入口`,
-      stacks: entryData.stacks, totalPct: opts.totalPct ?? 0,
+      stacks: entryData.stacks, totalPct: resolvedTotalPct,
+      worstStatus: mechanicalProgress.worstStatus,
       moduleCount: modules.length, governedCount, wildCount: modules.length - governedCount,
       entrypointCount: entryData.entrypoints.length,
       livePort: 41200 + (parseInt(sha256(root).slice(0, 4), 16) % 7000)
@@ -204,8 +222,11 @@ export function buildProjectAtlas(projectRoot, opts = {}) {
     ledger: st.ledger, humanStats: st.humanStats, domains,
     entrypoints: entryData.entrypoints.map((ep) => ({ ...ep, moduleId: `mod:${ep.modulePath}` })),
     modules, edges: enrichedEdges, branches: enrichedBranches, specs,
+    functions: st.functions || [], infraContracts: st.infraContracts || [],
+    mechanicalProgress,
     contracts: st.contractSummaries || [], rawContracts: st.contracts || []
   };
+  baseAtlas.reflexion = evaluateProductReflexion(root, baseAtlas);
   baseAtlas.workbench = hydrateWorkbenchData(root, baseAtlas);
   return baseAtlas;
 }

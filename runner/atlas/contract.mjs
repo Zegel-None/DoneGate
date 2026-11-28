@@ -2,13 +2,15 @@
 export { buildProjectAtlas, writeAtlasSidecars } from './assemble-atlas.mjs';
 export { renderAtlasWorkbenchHtml, WB_CONCAT_MANIFEST } from './render-html.mjs';
 export { hydrateWorkbenchData, readSavedWorkbenchState } from './hydrate-workbench.mjs';
-export { buildAdaptiveBusinessHierarchy } from './modularity-hierarchy.mjs';
+export { MAX_VISUAL_DEPTH, buildAdaptiveBusinessHierarchy } from './modularity-hierarchy.mjs';
+export { REFLEXION_STATES, buildProductFlowWorkbenchNodes, evaluateProductReflexion } from './reflexion-mapper.mjs';
 
 export const ATLAS_SUBPACKS = Object.freeze({
   '@scanner': Object.freeze([
     'runner/atlas/contract.mjs',
     'runner/atlas/index.mjs',
     'runner/atlas/assemble-atlas.mjs',
+    'runner/atlas/reflexion-mapper.mjs',
     'runner/atlas/scan-entries.mjs',
     'runner/atlas/scan-graph.mjs',
     'runner/atlas/scan-branches.mjs',
