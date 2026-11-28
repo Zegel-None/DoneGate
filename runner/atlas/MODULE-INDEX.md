@@ -9,7 +9,7 @@
 | `@scanner` | 全栈入口盘点、跨语言依赖图谱、Git 支线撞车雷达、看板注水与全景体检四视图 | `contract.mjs`, `index.mjs`, `assemble-atlas.mjs`, `reflexion-mapper.mjs`, `scan-entries.mjs`, `scan-graph.mjs`, `scan-branches.mjs`, `hydrate-workbench.mjs`, `modularity-hierarchy.mjs`, `humanize.mjs`, `serve-atlas.mjs`, `ui-views.mjs` |
 | `@canvas` | 无限画布引擎、样式与 DOM 骨架、卡片/连线/组合框渲染、拓扑自动整理、级联菜单、视口与 100 步撤销栈 | `render-html.mjs`, `wb-style-base.mjs`, `wb-style-canvas.mjs`, `wb-dom.mjs`, `wb-graph-engine.mjs`, `wb-layout-tidy.mjs`, `wb-render-cards.mjs`, `wb-render-wires.mjs`, `wb-snap-rulers.mjs`, `wb-menus-viewport.mjs`, `wb-viewport-ops.mjs`, `wb-events-wheel-drop.mjs`, `wb-events-pointer.mjs`, `wb-inline-rename.mjs`, `wb-events-actions.mjs`, `wb-history.mjs` |
 | `@uiboard` | Agent Native UI 看板前端控制器：实时换肤、同源代理预览、跨窗口拾取桥接收与假动作转真后端 | `wb-uiboard.mjs` |
-| `@workflow` | 预置工作流目录、节点级即时派生（JIT）弹窗、L4 防失忆透视抽屉、实时后端水合外壳与过夜挂机调度、会话子代理联动 | `wb-catalog.mjs`, `wb-jit-workflow.mjs`, `wb-xray-drawer.mjs`, `wb-governance-panel.mjs`, `ui-shell.mjs`, `wb-subagent.mjs` |
+| `@workflow` | 预置工作流目录、节点级即时派生（JIT）弹窗、L4 防失忆透视抽屉、故事线走读与变更波及图层、实时后端水合外壳与过夜挂机调度 | `wb-catalog.mjs`, `wb-jit-workflow.mjs`, `wb-xray-drawer.mjs`, `wb-story-player.mjs`, `wb-governance-panel.mjs`, `ui-shell.mjs`, `wb-subagent.mjs` |
 | `@dsh-dock` | DSH `postMessage` 引用胶囊编码、全元素 `Alt+Click` `resolveUiOwner` 拾取监听与卡包抽卡式底部对话抽屉 | `wb-dsh-style.mjs`, `wb-dsh-bridge.mjs`, `wb-dsh-shell.mjs` |
 
 ## 二、工作台前端拼装顺序 (`WB_CONCAT_MANIFEST` 单一数据源)

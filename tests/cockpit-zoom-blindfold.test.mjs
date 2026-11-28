@@ -26,12 +26,20 @@ describe('DoneGate 主控聚焦驾驶舱 (CBM 单底座 + 极薄契约/ADR + 末
     const res = dispatchCommand(['brief'], REPO_ROOT);
     expect(res.exitCode).toBe(0);
     expect(res.stdout).toContain('主控全局根视口（Zoom-0');
-    expect(res.stdout).toContain('[01] 沟通需求与定好验收标准');
-    expect(res.stdout).toContain('可视化项目看板与过夜挂机');
-    expect(res.stdout).toContain('界面实时预览与分派助手');
     expect(res.stdout).toContain('runner/dsh/');
-    expect(res.stdout).toContain('01.00 先把想法聊透、列好验收清单(1项) → 01.01 项目基础设置与测试开关');
-    expect(res.stdout).not.toContain('01.00 先把想法聊透、列好验收清单(1项) → 01.02');
+    if (existsSync(join(REPO_ROOT, 'functions'))) {
+      expect(res.stdout).toContain('[01] 立项与产品蓝图定界');
+      expect(res.stdout).toContain('变焦驾驶舱与受控派工编排');
+      expect(res.stdout).toContain('人类零理解税三级产品画布');
+      expect(res.stdout).toContain('01.01 需求澄清与零代码蓝图落盘');
+      expect(res.stdout).not.toContain('01.00 先把想法聊透、列好验收清单(1项) → 01.02');
+    } else {
+      expect(res.stdout).toContain('[01] 沟通需求与定好验收标准');
+      expect(res.stdout).toContain('可视化项目看板与过夜挂机');
+      expect(res.stdout).toContain('界面实时预览与分派助手');
+      expect(res.stdout).toContain('01.00 先把想法聊透、列好验收清单(1项) → 01.01 项目基础设置与测试开关');
+      expect(res.stdout).not.toContain('01.00 先把想法聊透、列好验收清单(1项) → 01.02');
+    }
     expect(res.stdout).toContain('四维门禁实时阈值');
 
     const jsonRes = dispatchCommand(['brief', '--json'], REPO_ROOT);
@@ -49,7 +57,11 @@ describe('DoneGate 主控聚焦驾驶舱 (CBM 单底座 + 极薄契约/ADR + 末
   it('donegate zoom Zoom-1 准确输出完整中文标题、实时真源字典 (rules)、测试清单与契约适配 ADR 视图', () => {
     const dom03 = dispatchCommand(['zoom', '03'], REPO_ROOT);
     expect(dom03.exitCode).toBe(0);
-    expect(dom03.stdout).toContain('接收指令并启动各项检查');
+    if (existsSync(join(REPO_ROOT, 'functions'))) {
+      expect(dom03.stdout).toContain('三级按需变焦定位与密封胶囊切片');
+    } else {
+      expect(dom03.stdout).toContain('接收指令并启动各项检查');
+    }
     expect(dom03.stdout).not.toContain('检等环节');
 
     const rulesRes = dispatchCommand(['zoom', 'rules'], REPO_ROOT);
@@ -62,11 +74,12 @@ describe('DoneGate 主控聚焦驾驶舱 (CBM 单底座 + 极薄契约/ADR + 末
     expect(rules.sharedPoolLayout.binDir).toBe('workflows/.deps/_shared/.bin/');
     expect(rules.declarativeWorkflows.length).toBeGreaterThanOrEqual(8);
 
-    const decRes = dispatchCommand(['zoom', '04', '--decisions'], REPO_ROOT);
+    const targetDecDomain = existsSync(join(REPO_ROOT, 'functions')) ? '05' : '04';
+    const decRes = dispatchCommand(['zoom', targetDecDomain, '--decisions'], REPO_ROOT);
     expect(decRes.exitCode).toBe(0);
     if (existsSync(join(REPO_ROOT, 'decisions'))) {
       expect(decRes.stdout).toContain('2026-11-24-04');
-      expect(decRes.stdout).not.toContain('2026-11-21-04');
+      expect(decRes.stdout).not.toContain('2026-11-23-01-四维结构化提交');
     } else {
       expect(decRes.stdout).toContain('公开脱敏分发包默认剥离内部研发决策记录');
     }

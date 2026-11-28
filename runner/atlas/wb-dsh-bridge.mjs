@@ -6,14 +6,17 @@ const DSH_URL_PARAMS = (() => {
 const IS_DSH_EMBED = DSH_URL_PARAMS.get('dsh') === '1';
 const DSH_SESSION_ID = DSH_URL_PARAMS.get('sessionId') || 'default';
 
+function dshSafeGetStorage(key) {
+  try { return window.localStorage ? window.localStorage.getItem(key) : null; } catch (err) { void err; return null; }
+}
 const dshRuntime = {
   quotes: [],
   anchors: new Map(),
   dockItems: [],
   chatHistory: [],
-  agentName: (typeof localStorage !== 'undefined' && localStorage.getItem('dg_dsh_agent_name')) || 'Agent',
-  dockPinned: (typeof localStorage !== 'undefined' && localStorage.getItem('dg_dsh_dock_pinned') === '1'),
-  dockHeight: Number((typeof localStorage !== 'undefined' && localStorage.getItem('dg_dsh_dock_height')) || 280),
+  agentName: dshSafeGetStorage('dg_dsh_agent_name') || 'Agent',
+  dockPinned: dshSafeGetStorage('dg_dsh_dock_pinned') === '1',
+  dockHeight: Number(dshSafeGetStorage('dg_dsh_dock_height') || 280),
   dockExpanded: false,
   rightPreview: { open: false, title: '', path: '', diffText: '' }
 };
