@@ -17,7 +17,7 @@ export {
 } from './review-evidence-sanitizer.mjs';
 export { vcAggregateVoteFiles, vcEvaluateVerdictMatrix, vcValidateExecutionEnvelope, vcValidateSemiFormalProof } from './verify-consensus.mjs';
 export { cmdVerifyAutoJudge, runAutoJudgeBridge } from './auto-judge-bridge.mjs';
-export { appendProgressNote, clearCustomNotes, renderProgressBlock, renderWorryBlock, verifyProjectNotes } from './progress.mjs';
+export { appendProgressNote, clearCustomNotes, computeProgressSnapshot, renderProgressBlock, renderWorryBlock, verifyProjectNotes } from './progress.mjs';
 export {
   SHARED_GOVERNANCE_GLOBS, companionDirForFileScope, discoverHermeticGraph, fileBelongsToScopes,
   inspectCrossCardFocusPatterns, isSharedGovernanceFile, resolveSubagentBudgetProfile, writeProjectRouter

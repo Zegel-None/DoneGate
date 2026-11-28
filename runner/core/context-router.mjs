@@ -16,7 +16,7 @@ export const SHARED_GOVERNANCE_GLOBS = [
   'workflows/', 'AGENTS.md', 'HANDOFF.md', 'README.md', 'CONSTRAINTS.md', 'INTENT.md',
   'VERSION', 'thresholds.json', 'install-dsh-web.cmd', '.githooks/',
   'adapters.registry.json', 'ledger.json', 'batches.jsonl', 'escapes.jsonl',
-  'donegate/', 'donegate-forge/', 'donegate-judge/', 'bricks/', 'docs/'
+  'donegate/', 'donegate-forge/', 'donegate-judge/', 'bricks/', 'docs/', 'attestations/'
 ];
 
 const normalizeScopePrefix = (s) => String(s || '').replace(/\\/g, '/').replace(/^\.\//, '');

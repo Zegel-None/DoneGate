@@ -3,6 +3,7 @@ import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, write
 import { spawnSync } from 'node:child_process';
 import { join, relative, resolve } from 'node:path';
 import { computeProjectStatus } from './gates.mjs';
+import { computeProductMechanicalProgress } from '../shared/mechanical-progress.mjs';
 import { checkCommandBans } from './isolation.mjs';
 import { sha256 } from '../../skill/hash.mjs';
 import { readMaybe } from '../../skill/io.mjs';
@@ -214,8 +215,15 @@ function prgComputeTotalPct(m) {
   return Math.max(0, Math.min(100, s1Pct + s2Pct + s3Item1Pct + s3Item2Pct + s4Pct));
 }
 
+function prgDetectInitializedProject(projectRoot) {
+  if (!existsSync(join(projectRoot, 'INTENT.md')) || !existsSync(join(projectRoot, 'CONSTRAINTS.md'))) return false;
+  return existsSync(join(projectRoot, '.donegate', 'chain.jsonl'))
+    || existsSync(join(projectRoot, 'contracts'))
+    || existsSync(join(projectRoot, 'functions'));
+}
+
 export function computeProgressSnapshot(projectRoot, precomputedSt = null) {
-  const hasInit = existsSync(join(projectRoot, 'INTENT.md')) && existsSync(join(projectRoot, 'CONSTRAINTS.md')) && existsSync(join(projectRoot, '.donegate', 'chain.jsonl'));
+  const hasInit = prgDetectInitializedProject(projectRoot);
   const intentText = readMaybe(join(projectRoot, 'INTENT.md')) || '';
   const st = precomputedSt || (hasInit ? computeProjectStatus(projectRoot) : null);
   const activeContracts = st ? st.contractSummaries.filter((c) => !c.retired && c.track !== 'explore') : [];
@@ -226,6 +234,10 @@ export function computeProgressSnapshot(projectRoot, precomputedSt = null) {
   const totalCmds = contractProgress.reduce((s, c) => s + c.cmdCount, 0), totalTeeth = contractProgress.reduce((s, c) => s + c.teethDone, 0);
   const adapterCount = prgCountClaimedAdapters(projectRoot), verifiedCount = contractProgress.filter((c) => c.verifiedPass).length;
   const hasHandover = (readMaybe(join(projectRoot, 'HANDOVER.md')) || '').trim().length > 0;
-  const totalPct = prgComputeTotalPct({ s1Item1, s1Item2, contractProgress, totalCmds, totalTeeth, adapterCount, st, verifiedCount, hasHandover });
-  return { totalPct, bar: makeBar(totalPct), statusData: st, hasInit, s1Item1, s1Item2, contractProgress, totalCmds, totalTeeth, adapterCount, verifiedCount, hasHandover };
+  const mechanical = st ? computeProductMechanicalProgress(projectRoot, st) : null;
+  const legacyPct = prgComputeTotalPct({ s1Item1, s1Item2, contractProgress, totalCmds, totalTeeth, adapterCount, st, verifiedCount, hasHandover });
+  const totalPct = (mechanical && (mechanical.hasProductFunctions || mechanical.manifestPresent) && mechanical.totalPct !== null)
+    ? mechanical.totalPct
+    : legacyPct;
+  return { totalPct, bar: makeBar(totalPct), statusData: st, mechanical, hasInit, s1Item1, s1Item2, contractProgress, totalCmds, totalTeeth, adapterCount, verifiedCount, hasHandover };
 }
