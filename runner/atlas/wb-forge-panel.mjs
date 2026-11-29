@@ -208,6 +208,7 @@ function renderForgeStageVisibility() {
   stage.classList.toggle('hidden', !active);
   stage.classList.toggle('flex', active);
   if (active) {
+    if (typeof closeDgXrayDrawer === 'function') closeDgXrayDrawer();
     if (!dgForgeState.loaded) dgForgeRefreshPlugins();
     else renderForgeStage();
   }
