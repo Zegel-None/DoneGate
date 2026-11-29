@@ -276,27 +276,19 @@ describe('Round 4 Zero-Magic-Number Modularity & Headless Browser Interactive Sm
       });
       expect(bottomLeafHasCapsule).toBe(true);
 
-      // Return to top level -> exhaustively click ALL 8 in-place expand buttons (including nested level-2 subgraphs) + 4-mode compound tidy
+      // Return to top level -> verify C4 governed plane forbids fisheye-expand-subgraph & preserves 0 overlaps across all 4 tidy modes
       await page.evaluate(() => {
         state.sbSubgraphStack = [];
         renderAll();
         fitCanvas();
       });
-      let expandedClicks = 0;
-      while (expandedClicks < 12) {
-        const rem = await page.locator('[data-action="fisheye-expand-subgraph"]').count();
-        if (rem === 0) break;
-        await page.locator('[data-action="fisheye-expand-subgraph"]').first().click();
-        expandedClicks++;
-      }
-      expect(expandedClicks).toBeGreaterThanOrEqual(7);
+      const govFisheyeCount = await page.locator('[data-action="fisheye-expand-subgraph"]').count();
+      expect(govFisheyeCount).toBe(0);
 
-      // Cycle global auto-tidy across all 4 modes while 7 groups exist and verify 0 overlaps & 0 broken wires
       for (let m = 0; m < 4; m++) {
         await page.click('#btn-tidy-mode-cycle');
         const audit = await page.evaluate(() => {
           const nodes = getActiveNodesList();
-          const groups = pruneActiveGroups();
           const idSet = new Set(nodes.map((n) => n.id));
           let deadEdges = 0;
           const undir = new Map(nodes.map((n) => [n.id, new Set()]));
@@ -317,28 +309,27 @@ describe('Round 4 Zero-Magic-Number Modularity & Headless Browser Interactive Sm
             const el = document.getElementById('card-' + n.id);
             return { id: n.id, x: el.offsetLeft, y: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight };
           });
-          const grpRects = groups.map((g) => ({ id: g.id, memberSet: new Set(g.memberIds), ...computeGroupBounds(g) }));
-          let cardOv = 0, grpOv = 0, foreignOv = 0;
+          let cardOv = 0;
           for (let i = 0; i < cardRects.length; i++) {
             for (let j = i + 1; j < cardRects.length; j++) if (overlap(cardRects[i], cardRects[j])) cardOv++;
           }
-          for (let i = 0; i < grpRects.length; i++) {
-            for (let j = i + 1; j < grpRects.length; j++) if (overlap(grpRects[i], grpRects[j])) grpOv++;
-            for (const c of cardRects) if (!grpRects[i].memberSet.has(c.id) && overlap(grpRects[i], c)) foreignOv++;
-          }
-          return { groupCount: groups.length, deadEdges, allConnected: vis.size === nodes.length, cardOv, grpOv, foreignOv };
+          const rfxBadges = document.querySelectorAll('.dg-rfx-wire-badge').length;
+          return { nodeCount: nodes.length, deadEdges, allConnected: vis.size === nodes.length, cardOv, rfxBadges, c4Pill: document.getElementById('dg-c4-level-pill')?.textContent || '' };
         });
-        expect(audit.groupCount).toBeGreaterThanOrEqual(6);
+        expect(audit.nodeCount).toBe(6);
         expect(audit.deadEdges).toBe(0);
         expect(audit.allConnected).toBe(true);
         expect(audit.cardOv).toBe(0);
-        expect(audit.grpOv).toBe(0);
-        expect(audit.foreignOv).toBe(0);
+        expect(audit.rfxBadges).toBe(5);
+        expect(audit.c4Pill).toContain('L1');
       }
 
-      await page.click('#btn-sb-code-xray');
-      const xrayActive = await page.evaluate(() => Boolean(state.sandboxCodeXray && getActiveSandboxContainer().isCodeXray));
-      expect(xrayActive).toBe(true);
+      const l4XrayReady = await page.evaluate(() => {
+        window.openDgXrayDrawer('f01-product-blueprint');
+        const drw = document.getElementById('dg-xray-drawer');
+        return Boolean(drw && !drw.classList.contains('hidden'));
+      });
+      expect(l4XrayReady).toBe(true);
 
       expect(pageErrors).toEqual([]);
     } finally {

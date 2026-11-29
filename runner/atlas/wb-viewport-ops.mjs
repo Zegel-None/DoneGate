@@ -9,6 +9,7 @@ export function buildWbViewportOps() {
   "      const px = Math.round(state.panX);",
   "      const py = Math.round(state.panY);",
   "      world.style.transform = `translate(${px}px, ${py}px) scale(${state.zoom.toFixed(3)})`;",
+  "      world.setAttribute('data-lod', state.zoom < 0.68 ? 'far' : (state.zoom < 0.9 ? 'mid' : 'near'));",
   "      if (stage) {",
   "        const step = Math.max(9, 22 * state.zoom);",
   "        stage.style.backgroundSize = `${step.toFixed(2)}px ${step.toFixed(2)}px`;",

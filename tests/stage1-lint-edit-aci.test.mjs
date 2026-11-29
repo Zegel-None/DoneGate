@@ -9,7 +9,7 @@ const REPO_ROOT = resolve(import.meta.dirname, '..');
 
 describe('Stage 1 · 派生台账松绑与单文件毫秒级 ACI 微门禁 (lint-edit)', () => {
   it('donegate lint-edit 在真实仓库单文件上毫秒级返回结构化诊断', () => {
-    const res = dispatchCommand(['lint-edit', 'runner/donegate.mjs', 'runner/atlas/wb-snap-rulers.mjs', '--json'], REPO_ROOT);
+    const res = dispatchCommand(['lint-edit', 'runner/donegate.mjs', 'runner/atlas/wb-viewport-ops.mjs', '--json'], REPO_ROOT);
     expect(res.exitCode).toBe(0);
     const parsed = JSON.parse(res.stdout);
     expect(parsed.files).toHaveLength(2);

@@ -65,7 +65,7 @@ describe('Stage 3 · 跨文件 UI 锚点/导出符号影响面雷达 (impact) �
   });
 
   it('donegate impact 按语法类别边界消歧：不将 data-snap-kind="align" 或 /autopilot/status 拆成裸词污染无关模块', () => {
-    const rSnap = dispatchCommand(['impact', 'runner/atlas/wb-snap-rulers.mjs', '--json'], REPO_ROOT);
+    const rSnap = dispatchCommand(['impact', 'runner/atlas/wb-viewport-ops.mjs', '--json'], REPO_ROOT);
     expect(rSnap.exitCode).toBe(0);
     const snapImpact = JSON.parse(rSnap.stdout);
     const allHitTokens = snapImpact.affectedProdFiles.flatMap((p) => p.hits.map((h) => h.token));

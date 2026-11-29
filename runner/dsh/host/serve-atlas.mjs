@@ -1,7 +1,7 @@
 // 零第三方依赖工作台本地实时同步服务（绑定 127.0.0.1，支持实时重扫、共享池对账、外部陈旧项目导入与基于契约 scope 的目录定位）
 import { createServer } from 'node:http';
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { basename, join, parse, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { computeLivePort } from '../../atlas/live-port.mjs';
@@ -10,6 +10,7 @@ import { openInSystemBrowser } from '../../shared/browser-open.mjs';
 import { exportDashboardHtml } from '../../atlas/dashboard.mjs';
 import { readSavedWorkbenchState } from '../../shared/workbench-state.mjs';
 import { buildProjectAtlas } from '../../atlas/contract.mjs';
+import { buildProductXrayIndex } from '../../shared/xray-anchor-resolver.mjs';
 import {
   createDoneGateWebRouteHandler,
   hagCreateControlPlaneGuard,
@@ -149,6 +150,29 @@ async function srvAtlasOpenWorkspaceFolder(req, res, root) {
   }
 }
 
+function srvAtlasReadJsonDir(dirPath, pickSubFile = '') {
+  if (!existsSync(dirPath)) return [];
+  const out = [];
+  for (const name of readdirSync(dirPath).sort()) {
+    const fp = pickSubFile ? join(dirPath, name, pickSubFile) : (name.endsWith('.json') ? join(dirPath, name) : '');
+    if (!fp || !existsSync(fp)) continue;
+    try { out.push(JSON.parse(readFileSync(fp, 'utf8'))); } catch (err) { void err; }
+  }
+  return out;
+}
+
+function srvAtlasServeNodeXray(req, res, root) {
+  const u = new URL(req.url || '/', 'http://127.0.0.1');
+  const nodeId = String(u.searchParams.get('nodeId') || '').trim();
+  if (!nodeId) { sendJson(res, 400, { ok: false, reason: '缺少 nodeId 参数' }); return; }
+  const fns = srvAtlasReadJsonDir(join(root, 'functions'));
+  const contracts = srvAtlasReadJsonDir(join(root, 'contracts'), 'contract.json');
+  const idx = buildProductXrayIndex(root, fns, contracts, []);
+  const hit = idx[nodeId];
+  if (!hit) { sendJson(res, 404, { ok: false, nodeId, reason: '未找到对应产品节点: ' + nodeId }); return; }
+  sendJson(res, 200, { ok: true, nodeId, xray: { ...hit, why: hit.sourceQuote || hit.stageTitle } });
+}
+
 function srvAtlasRefreshJson(res, root, isRefresh) {
   if (isRefresh) reconcileSharedPoolOnRefresh(root, null, { trigger: 'atlas-refresh' });
   const r = exportDashboardHtml(root, join(root, '.donegate', 'dashboard.html'));
@@ -192,6 +216,10 @@ async function srvAtlasDispatchWorkbenchApi(req, res, root, url) {
   }
   if (url === '/api/workbench/open-folder' && req.method === 'POST') {
     await srvAtlasOpenWorkspaceFolder(req, res, root);
+    return true;
+  }
+  if ((url === '/api/donegate/xray' || url === '/api/xray') && req.method === 'GET') {
+    srvAtlasServeNodeXray(req, res, root);
     return true;
   }
   if (url === '/api/atlas' || url === '/api/atlas/refresh') {

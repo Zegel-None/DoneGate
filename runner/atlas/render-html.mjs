@@ -9,12 +9,10 @@ import { buildWbLayoutTidy } from './wb-layout-tidy.mjs';
 import { buildWbRenderCards } from './wb-render-cards.mjs';
 import { buildWbRenderWires } from './wb-render-wires.mjs';
 import { buildWbSubagent } from './wb-subagent.mjs';
-import { buildWbSnapRulers } from './wb-snap-rulers.mjs';
 import { buildWbMenusViewport } from './wb-menus-viewport.mjs';
 import { buildWbViewportOps } from './wb-viewport-ops.mjs';
 import { buildWbEventsWheelDrop } from './wb-events-wheel-drop.mjs';
 import { buildWbEventsPointer } from './wb-events-pointer.mjs';
-import { buildWbInlineRename } from './wb-inline-rename.mjs';
 import { buildWbEventsActions } from './wb-events-actions.mjs';
 import { buildWbHistoryScript } from './wb-history.mjs';
 import { buildViewsScript } from './ui-views.mjs';
@@ -25,6 +23,7 @@ import { buildWbXrayDrawerScript } from './wb-xray-drawer.mjs';
 import { buildWbStoryPlayerScript } from './wb-story-player.mjs';
 import { buildWbGovernancePanelScript } from './wb-governance-panel.mjs';
 import { buildWbForgePanelScript } from './wb-forge-panel.mjs';
+import { buildWbReviewAnnotatorScript } from './wb-review-annotator.mjs';
 import { buildShellScript } from './ui-shell.mjs';
 import { buildWbDshShell } from './wb-dsh-shell.mjs';
 
@@ -39,12 +38,10 @@ const WB_CONCAT_ENTRIES = [
   { stage: 'script', path: 'runner/atlas/wb-render-cards.mjs', exportName: 'buildWbRenderCards', subpack: '@canvas', build: buildWbRenderCards },
   { stage: 'script', path: 'runner/atlas/wb-render-wires.mjs', exportName: 'buildWbRenderWires', subpack: '@canvas', build: buildWbRenderWires },
   { stage: 'script', path: 'runner/atlas/wb-subagent.mjs', exportName: 'buildWbSubagent', subpack: '@workflow', build: buildWbSubagent },
-  { stage: 'script', path: 'runner/atlas/wb-snap-rulers.mjs', exportName: 'buildWbSnapRulers', subpack: '@canvas', build: buildWbSnapRulers },
   { stage: 'script', path: 'runner/atlas/wb-menus-viewport.mjs', exportName: 'buildWbMenusViewport', subpack: '@canvas', build: buildWbMenusViewport },
   { stage: 'script', path: 'runner/atlas/wb-viewport-ops.mjs', exportName: 'buildWbViewportOps', subpack: '@canvas', build: buildWbViewportOps },
   { stage: 'script', path: 'runner/atlas/wb-events-wheel-drop.mjs', exportName: 'buildWbEventsWheelDrop', subpack: '@canvas', build: buildWbEventsWheelDrop },
   { stage: 'script', path: 'runner/atlas/wb-events-pointer.mjs', exportName: 'buildWbEventsPointer', subpack: '@canvas', build: buildWbEventsPointer },
-  { stage: 'script', path: 'runner/atlas/wb-inline-rename.mjs', exportName: 'buildWbInlineRename', subpack: '@canvas', build: buildWbInlineRename },
   { stage: 'script', path: 'runner/atlas/wb-events-actions.mjs', exportName: 'buildWbEventsActions', subpack: '@canvas', build: buildWbEventsActions },
   { stage: 'script', path: 'runner/atlas/wb-history.mjs', exportName: 'buildWbHistoryScript', subpack: '@canvas', build: buildWbHistoryScript },
   { stage: 'script', path: 'runner/atlas/ui-views.mjs', exportName: 'buildViewsScript', subpack: '@scanner', build: buildViewsScript },
@@ -55,6 +52,7 @@ const WB_CONCAT_ENTRIES = [
   { stage: 'script', path: 'runner/atlas/wb-story-player.mjs', exportName: 'buildWbStoryPlayerScript', subpack: '@workflow', build: buildWbStoryPlayerScript },
   { stage: 'script', path: 'runner/atlas/wb-governance-panel.mjs', exportName: 'buildWbGovernancePanelScript', subpack: '@workflow', build: buildWbGovernancePanelScript },
   { stage: 'script', path: 'runner/atlas/wb-forge-panel.mjs', exportName: 'buildWbForgePanelScript', subpack: '@workflow', build: buildWbForgePanelScript },
+  { stage: 'script', path: 'runner/atlas/wb-review-annotator.mjs', exportName: 'buildWbReviewAnnotatorScript', subpack: '@workflow', build: buildWbReviewAnnotatorScript },
   { stage: 'script', path: 'runner/atlas/ui-shell.mjs', exportName: 'buildShellScript', subpack: '@workflow', build: buildShellScript },
   { stage: 'script', path: 'runner/atlas/wb-dsh-shell.mjs', exportName: 'buildWbDshShell', subpack: '@dsh-dock', build: buildWbDshShell }
 ];
