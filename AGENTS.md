@@ -52,6 +52,7 @@
 
 ## 2. 四维工程与提交红线
 
+- **开源项目即插即用与工作流组装（内置 `donegate-forge/SKILL.md`）**：替用户把任意开源项目适配成机械工具或组装工作流时，先读 `donegate-forge/SKILL.md`，运行 `node <DoneGate根>/skill/new-adapter.mjs <tool> --archetype <形态> --local-plugin --root .` 在用户项目生成 `workflows/bricks/（私有仓）<tool>/` 自包含插件（`ctx.readSlotFiles` 接上游连线产物、`observables[].assert` 声明红绿条件，零改完结门内核），跑通 `verify-plugin.mjs` 后即可在 `.workflow.json` 连线运行。
 - **跨平台兼容**：路径处理统一使用 `node:path`，禁止硬编码盘符或个人本机绝对路径；工作流外部二进制与 npm CLI 依赖统一走 `workflows/.deps/_shared/`（含 `.bin/`、`dists/` 及隔离 `npm-cells/<id>/` 工具舱），禁止使用 `--no-save` 互删依赖。
 - **四维结构化预算**：`tests/**`、`*-fixtures.mjs` 与 `.json/.md` 豁免生产代码行数配额（鼓励逻辑与单测同批提交）；单次提交净增生产代码 `<= 250` 行绿灯、`251–450` 行软提示、`> 450` 行硬阻断，生产文件 `<= 6` 个（含测试总文件 `<= 10` 个）；单函数认知复杂度 `<= 15` 绿灯、`> 25` 硬阻断，严禁单行压码钻空子；单文件有效代码 `600` 行预警 / `850` 行硬顶（`runner/core` 核心子模块 `<= 350` 行，具体适配器 `<= 90` 行），禁止按字母机械切碎文件。
 - **严禁凑绿**：禁止 `.skip/.only/.todo`、恒真断言、删断言凑绿、静态检查豁免注释、`|| true` 吞退出码或 `TODO/FIXME` 空壳实现。

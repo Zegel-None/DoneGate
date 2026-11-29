@@ -48,6 +48,11 @@ export function renderCardTemplate({ tool, archetype = 'scanner', repo = `owner/
     }
   };
   const p = portPresets[archetype] || portPresets.scanner;
+  const obsDefault = archetype === 'generator' || archetype === 'ui-extract'
+    ? { id: 'artifactCount', from: 'artifactCount', kind: 'count', assertableAs: ['min'], assert: { op: 'min', value: 1 }, wired: false, reason: '工作流内按声明式 assert 自动校验至少产出 1 份工件' }
+    : (archetype === 'knowledge-skill' || archetype === 'aggregator'
+      ? { id: 'sourceCount', from: 'sourceCount', kind: 'count', assertableAs: ['min'], assert: { op: 'min', value: 1 }, wired: false, reason: '工作流内校验至少聚合 1 份输入源' }
+      : { id: 'itemCount', from: 'itemCount', kind: 'count', assertableAs: ['zero', 'max'], assert: { op: 'zero' }, wired: false, reason: '工作流内默认要求违例条目数为 0，可改为 max 阈值' });
   return JSON.stringify({
     tool,
     registryId: `${tool}@stage4`,
@@ -60,7 +65,7 @@ export function renderCardTemplate({ tool, archetype = 'scanner', repo = `owner/
       outputs: p.out,
       slots: [{ id: 'slot_main', label: `${tool} 核心能力`, wired: true, boundOut: p.out[0].id }]
     },
-    observables: [{ id: 'primary', from: 'primary', kind: archetype === 'generator' ? 'artifact' : 'count', assertableAs: ['non-empty'], wired: false, reason: '默认先以建议模式接入，确认稳定后绑定契约判据' }],
+    observables: [obsDefault],
     requiresProject: [],
     blindSpots: [`请按 P4 原则填写 ${tool} 明确不覆盖的边界`],
     disposition: { state: 'advisory', reason: '新接入待业务契约认领' }
@@ -157,6 +162,55 @@ runAdapter({
 `;
 }
 
+export function renderLocalPluginBundle({ tool, bin = tool, role = 'soft', archetype = 'scanner', repo = `owner/${tool}` }) {
+  const baseCard = JSON.parse(renderCardTemplate({ tool, archetype, repo }));
+  const capDoc = {
+    localPlugin: true,
+    protocolVersion: '1.2',
+    stage: 4,
+    role,
+    checkedBy: 'local/workflow',
+    ...baseCard
+  };
+  const sharedScaffold = renderAdapterScaffold({ tool, bin, role, archetype })
+    .replace("import { runAdapter } from './_shared.mjs';", [
+      "import { existsSync } from 'node:fs';",
+      "import { homedir } from 'node:os';",
+      "import { dirname, resolve } from 'node:path';",
+      "import { fileURLToPath, pathToFileURL } from 'node:url';",
+      "const _here = dirname(fileURLToPath(import.meta.url));",
+      "const _cands = [resolve(_here, '../../../skill/adapters/_shared.mjs'), process.env.DONEGATE_HOME ? resolve(process.env.DONEGATE_HOME, 'skill/adapters/_shared.mjs') : '', resolve(homedir(), '.dsh/plugins/donegate/skill/adapters/_shared.mjs'), resolve(homedir(), '.antigravity/extensions/donegate/skill/adapters/_shared.mjs')].filter(Boolean);",
+      "const _hit = _cands.find((p) => existsSync(p)) || _cands[0];",
+      "const _sharedUrl = process.env.DG_ADAPTER_SHARED_URL || pathToFileURL(_hit).href;",
+      "const { runAdapter } = await import(_sharedUrl);"
+    ].join('\n'))
+    .replace("const srcRel = ctx.arg('" + (archetype === 'knowledge-skill' ? '--rules-file' : '--reports') + "', 'README.md');\n    const files = ctx.hashInputFiles(ctx.rootDir, srcRel.split(',').map((s) => s.trim()).filter(Boolean), '输入源');", "const files = ctx.readSlotFiles('" + (baseCard.card.inputs[0]?.id || 'in_src') + "', '" + (archetype === 'knowledge-skill' ? '--rules-file' : '--reports') + "', 'README.md');");
+  const verifyScript = [
+    `// 本地自包含插件三红一绿自检脚本：node workflows/bricks/${tool}/verify-plugin.mjs`,
+    "import { spawnSync } from 'node:child_process';",
+    "import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';",
+    "import { tmpdir } from 'node:os';",
+    "import { dirname, join, resolve } from 'node:path';",
+    "import { fileURLToPath } from 'node:url';",
+    "const dir = dirname(fileURLToPath(import.meta.url));",
+    "const adp = join(dir, 'adapter.mjs');",
+    "const tmp = mkdtempSync(join(tmpdir(), 'dg-plug-test-'));",
+    "writeFileSync(join(tmp, 'README.md'), '# fixture\\n');",
+    "writeFileSync(join(tmp, 'good.json'), '[]\\n');",
+    "writeFileSync(join(tmp, 'bad.json'), '{\"broken\":');",
+    "const run = (args) => spawnSync(process.execPath, [adp, '--root', tmp, ...args], { encoding: 'utf8' });",
+    "try {",
+    `  const rStage = run(['--registry-id', '${tool}@stage4', '--stage', '2', '--dry-run']);`,
+    `  const rReg = run(['--registry-id', '${tool}@bad99', '--dry-run']);`,
+    `  const rBad = run(['--registry-id', '${tool}@stage4', '--raw-report', 'bad.json', '--rules-file', 'missing.md', '--reports', 'missing.md', '--artifact', 'missing.json', '--dry-run']);`,
+    "  const ok = rStage.status === 2 && rReg.status === 2 && rBad.status === 3;",
+    "  if (!ok) { console.error('FAIL 必红负样本未拦住', { sStage: rStage.status, sReg: rReg.status, sBad: rBad.status }); process.exit(1); }",
+    `  console.log('RESULT: PASS 本地插件 ${tool} 协议越权(exit 2)与损坏输入(exit 3)必红自检通过');`,
+    "} finally { rmSync(tmp, { recursive: true, force: true }); }"
+  ].join('\n') + '\n';
+  return { capabilitiesJson: JSON.stringify(capDoc, null, 2) + '\n', adapterMjs: sharedScaffold, verifyMjs: verifyScript };
+}
+
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const argv = process.argv.slice(2);
   if (argv.includes('--self-test')) {
@@ -184,6 +238,19 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   }
   if (argv.includes('--card-json')) {
     process.stdout.write(renderCardTemplate({ tool, archetype, repo: arg('--repo', `owner/${tool}`) }));
+    process.exit(0);
+  }
+  if (argv.includes('--local-plugin')) {
+    const projRoot = resolve(arg('--root', process.cwd()));
+    const relDir = arg('--plugin-dir', join('workflows', 'bricks', tool));
+    const targetDir = resolve(projRoot, relDir);
+    if (existsSync(join(targetDir, 'adapter.mjs'))) { console.error('拒绝覆盖已存在的本地插件：' + targetDir); process.exit(1); }
+    const bundle = renderLocalPluginBundle({ tool, bin: arg('--bin', tool), role: arg('--role', 'soft'), archetype, repo: arg('--repo', `owner/${tool}`) });
+    mkdirSync(targetDir, { recursive: true });
+    writeFileSync(join(targetDir, 'capabilities.json'), bundle.capabilitiesJson, 'utf8');
+    writeFileSync(join(targetDir, 'adapter.mjs'), bundle.adapterMjs, 'utf8');
+    writeFileSync(join(targetDir, 'verify-plugin.mjs'), bundle.verifyMjs, 'utf8');
+    console.log(`✓ 已生成自包含开源插件目录：${targetDir}（含 capabilities.json + adapter.mjs + verify-plugin.mjs）`);
     process.exit(0);
   }
   const role = arg('--role', 'soft');

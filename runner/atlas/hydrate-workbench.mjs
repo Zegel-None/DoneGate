@@ -81,6 +81,7 @@ const LANE_ROLE_LABEL = { ui: '界面', api: '接口', tool: '工具' };
 const SEC_ADAPTER_TOOLS = new Set(['gitleaks', 'osv-scanner', 'semgrep', 'syft', 'trivy', 'vuln-merge']);
 const E2E_ADAPTER_TOOLS = new Set(['playwright', 'maestro', 'vitest']);
 
+import { discoverLocalBrickPlugins } from '../shared/brick-plugin-spec.mjs';
 import { readSavedWorkbenchState } from '../shared/workbench-state.mjs';
 export { readSavedWorkbenchState };
 
@@ -559,6 +560,29 @@ function hydWbIsDuplicateTemplate(tpl, seenTraits) {
   return false;
 }
 
+function hydWbBuildLocalPluginTemplate(lp) {
+  const cardCfg = lp.capDoc.card || {};
+  const upCfg = lp.capDoc.upstream || {};
+  const ioSlots = hydWbResolveAdapterIoAndSlots(cardCfg, null);
+  const blindHint = lp.capDoc.blindSpots?.[0] ? `边界：${lp.capDoc.blindSpots[0]}` : '项目本地自包含开源插件';
+  return {
+    tplId: `tpl-adp-${lp.tool}`,
+    category: hydWbResolveAdapterCategory(lp.tool, cardCfg),
+    title: cardCfg.title || `${lp.tool} 本地插件`,
+    archetype: lp.capDoc.archetype || 'scanner',
+    uiExternalUrl: upCfg.uiExternalUrl || null,
+    repoSlug: upCfg.repo || '',
+    repoUrl: upCfg.homepage || (upCfg.repo ? `https://github.com/${upCfg.repo}` : ''),
+    pinnedVersion: lp.capDoc.testedToolRange || 'local',
+    latestUpstream: 'local',
+    entryPath: lp.entryRel,
+    brickDir: lp.brickDirRel,
+    isLocalPlugin: true,
+    tip: cardCfg.summary || blindHint,
+    ...ioSlots
+  };
+}
+
 function loadRegisteredAdapterTemplates(projectRoot) {
   const localReg = join(resolve(projectRoot), 'adapters.registry.json');
   const regPath = existsSync(localReg) ? localReg : join(DG_ROOT, 'adapters.registry.json');
@@ -573,6 +597,12 @@ function loadRegisteredAdapterTemplates(projectRoot) {
     if (!tool || seenTools.has(tool)) continue;
     seenTools.add(tool);
     const tpl = hydWbBuildAdapterTemplate(projectRoot, adp, tool);
+    if (!hydWbIsDuplicateTemplate(tpl, seenTraits)) templates.push(tpl);
+  }
+  for (const lp of discoverLocalBrickPlugins(projectRoot)) {
+    if (!lp.tool || seenTools.has(lp.tool)) continue;
+    seenTools.add(lp.tool);
+    const tpl = hydWbBuildLocalPluginTemplate(lp);
     if (!hydWbIsDuplicateTemplate(tpl, seenTraits)) templates.push(tpl);
   }
   return templates;

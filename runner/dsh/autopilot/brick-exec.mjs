@@ -2,8 +2,13 @@
 import { spawnSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { readJsonStrict } from '../../../skill/io.mjs';
+import {
+  discoverLocalBrickPlugins,
+  evaluateDeclarativeObservables,
+  loadBrickCapabilitiesDoc
+} from '../../shared/brick-plugin-spec.mjs';
 import { cleanGitEnv } from './autopilot-worktree.mjs';
 import { normalizeLf } from '../deps/index.mjs';
 
@@ -81,6 +86,17 @@ export function buildBrickNodeExecSpec(tplId, tpl = {}, projectRoot = null) {
   const adpMatch = typeof tplId === 'string' ? tplId.match(/^tpl-adp-(.+)$/) : null;
   const tool = tpl.tool || TEMPLATE_TO_TOOL[tplId] || (adpMatch ? adpMatch[1] : '');
   if (tool) {
+    const localHit = discoverLocalBrickPlugins(projectRoot).find((p) => p.tool === tool);
+    if (localHit) {
+      return {
+        kind: 'adapter_node',
+        tool: localHit.tool,
+        registryId: localHit.registryId,
+        entryRel: localHit.entryRel,
+        isLocalPlugin: true,
+        obligationId: null
+      };
+    }
     const regMap = loadAdapterRegistryMap(projectRoot);
     const entry = regMap.get(tool);
     if (entry && entry.entry) {
@@ -243,9 +259,11 @@ function beEvaluateHardObligation(root, workCwd, spec, obligationId, nodeEnv, ad
 }
 
 function beRunAdapterNode(root, workCwd, spec, node, env, t0) {
+  const sharedUrl = pathToFileURL(join(DG_ROOT, 'skill', 'adapters', '_shared.mjs')).href;
+  const baseEnv = { ...env, DG_ADAPTER_SHARED_URL: sharedUrl };
   const nodeEnv = node.config && typeof node.config === 'object'
-    ? { ...env, DG_NODE_CONFIG: JSON.stringify(node.config), DG_NODE_ID: String(node.id || '') }
-    : env;
+    ? { ...baseEnv, DG_NODE_CONFIG: JSON.stringify(node.config), DG_NODE_ID: String(node.id || '') }
+    : baseEnv;
   const gitSt = spawnSync('git', ['-C', workCwd, 'status', '--porcelain'], { encoding: 'utf8', env: nodeEnv, windowsHide: true });
   const isCleanGit = gitSt.status === 0 && gitSt.stdout.trim() === '';
   const adpArgs = beBuildAdapterArgs(root, workCwd, spec, node, isCleanGit);
@@ -264,6 +282,13 @@ function beRunAdapterNode(root, workCwd, spec, node, env, t0) {
   }
   const obsFile = join(workCwd, '.donegate', 'adapters', spec.tool, 'observation.json');
   const obsRes = existsSync(obsFile) ? readJsonStrict(obsFile) : { ok: false };
+  if (obsRes.ok) {
+    const capDoc = loadBrickCapabilitiesDoc(root, DG_ROOT, spec.tool);
+    const declVerdict = evaluateDeclarativeObservables(capDoc, obsRes.value, node.config);
+    if (declVerdict.handled) {
+      return { exitCode: declVerdict.exitCode, durationMs: Date.now() - t0, diagSummary: `${spec.tool}: ${declVerdict.detail}`, watchArgs: adpArgs };
+    }
+  }
   const advVerdict = obsRes.ok ? evaluateAdvisoryObservation(obsRes.value) : { exitCode: 0, detail: adpOut };
   return { exitCode: advVerdict.exitCode, durationMs: Date.now() - t0, diagSummary: `${spec.tool}: ${advVerdict.detail}`, watchArgs: adpArgs };
 }

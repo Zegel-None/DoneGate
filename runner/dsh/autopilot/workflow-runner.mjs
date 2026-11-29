@@ -12,6 +12,7 @@ import {
 import { cleanGitEnv, finalizeAutopilotWorktree, prepareAutopilotWorktree } from './autopilot-worktree.mjs';
 import { lookupFingerprintCache, recordFingerprintCache } from '../deps/index.mjs';
 import { buildBrickNodeExecSpec, executeBrickGateNode } from './brick-exec.mjs';
+import { buildDownstreamPortEnv, collectNodeOutputPortPayload } from '../../shared/brick-plugin-spec.mjs';
 import { hagSanitizeSubagentEnv } from '../../shared/subagent-env.mjs';
 import { crLoadAutopilotLimits } from './campaign-routing.mjs';
 import { tlRecordRuleOutcomes } from './trust-ladder.mjs';
@@ -333,8 +334,10 @@ async function wfrExecuteAgentStep(ctx, current, round) {
   const t0 = Date.now();
   let stepDiag = '';
   if (typeof ctx.hooks.runAgentStep === 'function') {
+    const portBus = buildDownstreamPortEnv(current, ctx.links, ctx.nodeOutputs);
     const res = await ctx.hooks.runAgentStep({
-      node: current, round, handoff: ctx.lastDiag.slice(0, 16384), ticket: ctx.ticket, workCwd: ctx.workCwd
+      node: current, round, handoff: ctx.lastDiag.slice(0, 16384), ticket: ctx.ticket, workCwd: ctx.workCwd,
+      upstreamSlots: portBus.inSlots, upstreamObservations: portBus.upstreamObs
     });
     stepDiag = String(res?.summary || '');
     ctx.lastDiag = stepDiag;
@@ -379,17 +382,31 @@ function wfrHandleGateFailure(ctx, current, stepExitCode, stepDiag) {
   return { stepHumanReason, abortResult };
 }
 
+function wfrRecordNodePortOutputs(ctx, current, resolvedSpec) {
+  if (!resolvedSpec?.tool) return;
+  const outPayload = collectNodeOutputPortPayload(ctx.workCwd, current, resolvedSpec.tool);
+  if (outPayload) ctx.nodeOutputs.set(current.id, outPayload);
+}
+
 function wfrExecuteGateStep(ctx, current, resolvedSpec) {
   ctx.totalGates++;
-  const cacheKeyArgs = Array.isArray(current.exec?.nodeArgs)
+  const portBus = buildDownstreamPortEnv(current, ctx.links, ctx.nodeOutputs);
+  const baseArgs = Array.isArray(current.exec?.nodeArgs)
     ? current.exec.nodeArgs
     : [resolvedSpec.entryRel || resolvedSpec.scriptRel || current.tplId || current.id, resolvedSpec.obligationId || ''];
+  const cacheKeyArgs = portBus.digestKey ? [...baseArgs, portBus.digestKey] : baseArgs;
   const cacheRes = (ctx.useCache && current.cacheable !== false)
     ? lookupFingerprintCache(ctx.root, ctx.workCwd, current, cacheKeyArgs)
     : { hit: false, fp: null };
-  if (cacheRes.hit) return wfrHandleGateCacheHit(ctx, current, cacheRes);
+  if (cacheRes.hit) {
+    wfrRecordNodePortOutputs(ctx, current, resolvedSpec);
+    return wfrHandleGateCacheHit(ctx, current, cacheRes);
+  }
 
-  const execOut = executeBrickGateNode(ctx.root, ctx.workCwd, current, ctx.wfEnv);
+  const stepEnv = portBus.hasUpstream
+    ? { ...ctx.wfEnv, DG_IN_ARTIFACTS: JSON.stringify(portBus.inSlots), DG_UPSTREAM_OBSERVATIONS: JSON.stringify(portBus.upstreamObs) }
+    : ctx.wfEnv;
+  const execOut = executeBrickGateNode(ctx.root, ctx.workCwd, current, stepEnv);
   const stepExitCode = execOut.exitCode;
   const stepDurationMs = execOut.durationMs;
   const stepDiag = execOut.diagSummary || '';
@@ -401,6 +418,7 @@ function wfrExecuteGateStep(ctx, current, resolvedSpec) {
     ctx.passedGates++;
     ctx.cp.consecEnvFaults = 0;
     ctx.failedGateMap.delete(current.id);
+    wfrRecordNodePortOutputs(ctx, current, resolvedSpec);
     if (ctx.useCache && cacheRes.fp) recordFingerprintCache(ctx.root, cacheRes.fp, { durationMs: stepDurationMs, diagSummary: stepDiag });
   } else {
     const failRes = wfrHandleGateFailure(ctx, current, stepExitCode, stepDiag);
@@ -490,6 +508,7 @@ function wfrCreateRunContext(params) {
     nodesById, links, current: startNode,
     loopCounters: new Map(loopEntries),
     nodeVisitCounts: new Map(),
+    nodeOutputs: new Map(),
     pendingQueue: [],
     queuedIds: new Set(startNode ? [startNode.id] : []),
     lastExitCode: Number(cp.lastExitCode || 0),

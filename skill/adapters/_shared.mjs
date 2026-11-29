@@ -188,16 +188,54 @@ function adpShIsValidCheckedBy(checkedBy) {
   return isRef(checkedBy);
 }
 
+function adpShValidateLocalCapDoc(capPath, doc, spec, registryId) {
+  const normCap = capPath.replace(/\\/g, '/');
+  const isLocalPath = normCap.includes('/workflows/bricks/') || normCap.includes('/.donegate/bricks/');
+  if (!doc || (doc.localPlugin !== true && !isLocalPath)) return null;
+  if (doc.tool && doc.tool !== spec.tool) return null;
+  const stage = Number(doc.stage) || 4;
+  const expectedId = doc.registryId || `${spec.tool}@stage${stage}`;
+  if (registryId !== expectedId) fail(2, '未在本地插件 capabilities.json 匹配的 --registry-id：' + registryId);
+  if (!Array.isArray(doc.blindSpots) || doc.blindSpots.length === 0) fail(2, '本地插件必须声明非空 blindSpots[]：' + spec.tool);
+  return {
+    id: expectedId, tool: spec.tool, stage, role: doc.role === 'hard' ? 'hard' : 'soft',
+    checkedBy: doc.checkedBy || 'local/workflow', protocolVersion: doc.protocolVersion || '1.2',
+    testedToolRange: doc.testedToolRange || '>=0.0.0 <999.0.0', blindSpots: doc.blindSpots
+  };
+}
+
+function adpShTryLoadLocalPluginEntry(rootDir, spec, registryId) {
+  const scriptDir = process.argv[1] ? dirname(resolve(process.argv[1])) : '';
+  const candidates = [
+    scriptDir ? join(scriptDir, 'capabilities.json') : '',
+    join(rootDir, 'workflows', 'bricks', spec.tool, 'capabilities.json'),
+    join(rootDir, '.donegate', 'bricks', spec.tool, 'capabilities.json')
+  ].filter(Boolean);
+  for (const capPath of candidates) {
+    if (!existsSync(capPath)) continue;
+    let doc;
+    try { doc = JSON.parse(readFileSync(capPath, 'utf8')); } catch (e) { fail(2, '本地插件 capabilities.json 损坏：' + e.message); }
+    const hit = adpShValidateLocalCapDoc(capPath, doc, spec, registryId);
+    if (hit) return hit;
+  }
+  return null;
+}
+
 function adpShLoadRegistryEntry(rootDir, spec, registryId) {
+  const localEntry = adpShTryLoadLocalPluginEntry(rootDir, spec, registryId);
   const regPath = existsSync(join(rootDir, 'adapters.registry.json'))
     ? join(rootDir, 'adapters.registry.json')
     : join(ADAPTERS_REPO, 'adapters.registry.json');
-  let reg;
-  try { reg = JSON.parse(readFileSync(regPath, 'utf8')); } catch (e) { fail(2, 'adapters.registry.json 不可读或损坏：' + e.message); }
-  const entry = Array.isArray(reg.adapters) ? reg.adapters.find((a) => a.id === registryId && a.tool === spec.tool) : null;
+  let entry = localEntry;
+  if (!entry) {
+    let reg;
+    try { reg = JSON.parse(readFileSync(regPath, 'utf8')); } catch (e) { fail(2, 'adapters.registry.json 不可读或损坏：' + e.message); }
+    entry = Array.isArray(reg.adapters) ? reg.adapters.find((a) => a.id === registryId && a.tool === spec.tool) : null;
+  }
   if (!entry) fail(2, '未在 adapters.registry.json 登记的 --registry-id：' + registryId);
   const validStage = Number.isInteger(entry.stage) && entry.stage >= 1 && entry.stage <= 20;
-  if (entry.protocolVersion !== '1.1' || !validStage || !adpShIsValidCheckedBy(entry.checkedBy)) {
+  const badProto = entry.protocolVersion !== '1.1' && entry.protocolVersion !== '1.2';
+  if (badProto || !validStage || !adpShIsValidCheckedBy(entry.checkedBy)) {
     fail(2, 'registry 条目协议版本或字段非法：' + registryId);
   }
   return entry;
@@ -298,6 +336,26 @@ function adpShHashExtraArtifacts(extraArtifacts, rootDir, relPath, tool) {
   });
 }
 
+function adpShParseJsonEnv(envKey, fallback) {
+  const raw = process.env[envKey];
+  if (!raw) return fallback;
+  try { return JSON.parse(raw); } catch { return fallback; }
+}
+
+function adpShCreateSlotReader(rootDir, inSlots, arg) {
+  return (slotId, fallbackFlag = '--input', defaultRel = '') => {
+    const slotArr = slotId === '*' ? inSlots?._all : inSlots?.[slotId];
+    const wiredPaths = Array.isArray(slotArr) && slotArr.length > 0
+      ? slotArr.map((x) => x.path).filter(Boolean)
+      : (Array.isArray(inSlots?._all) && inSlots._all.length > 0 && !arg(fallbackFlag) ? inSlots._all.map((x) => x.path).filter(Boolean) : []);
+    const relList = wiredPaths.length > 0
+      ? wiredPaths
+      : String(arg(fallbackFlag, defaultRel) || '').split(',').map((s) => s.trim()).filter(Boolean);
+    if (relList.length === 0) fail(3, `输入端口(${slotId})未接收到上游产物且未提供 ${fallbackFlag}`);
+    return hashInputFiles(rootDir, relList, `输入端口(${slotId})`);
+  };
+}
+
 function adpShCreateReadRawOverride(rootDir, arg) {
   return (flagName = '--raw-report') => {
     const ov = arg(flagName);
@@ -332,9 +390,12 @@ export function runAdapter(spec) {
   const obsPath = join(outDir, 'observation.json');
   const anchorPath = join(outDir, 'git-anchor.json');
 
+  const inSlots = adpShParseJsonEnv('DG_IN_ARTIFACTS', {});
+  const upstreamObs = adpShParseJsonEnv('DG_UPSTREAM_OBSERVATIONS', {});
   const res = spec.collect({
     arg, hasFlag, rawArgAfter, dryRun, rootDir, repoDir: ADAPTERS_REPO,
     entry, toolVer, headCommitSec, outDir, obsRelPath: relPath(obsPath), relPath,
+    inSlots, upstreamObs, readSlotFiles: adpShCreateSlotReader(rootDir, inSlots, arg),
     runBin, fail, parseJsonOrFail, withTempDir, hashInputFiles, checkFreshFileOrFail,
     readRawOverride: adpShCreateReadRawOverride(rootDir, arg)
   });
