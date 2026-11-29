@@ -4,7 +4,6 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readJsonStrict } from '../../skill/io.mjs';
 import { inspectAllKnownWorkflowPacks } from '../dsh/deps/index.mjs';
-import { readUiToolchainStatus } from '../dsh/uiboard/index.mjs';
 import { buildGovernanceSummaryPayload } from '../dsh/autopilot/index.mjs';
 import { WB_PRESET_TEMPLATE_TRAITS } from './wb-catalog.mjs';
 import { buildAdaptiveBusinessHierarchy } from './modularity-hierarchy.mjs';
@@ -62,12 +61,11 @@ const HYD_WB_SUBUNIT_RULES = [
   { match: (p) => p.startsWith('runner/core/') && /\/(?:ast-stub|barrel-stub|context-router|hermetic-capsule|dom-wiring|graph-edges|node-micro-gate)/.test(p), key: 'core-slice', title: '只挑相关文件发给 AI', scope: 'runner/core/', tier: 3 },
   { match: (p) => p.startsWith('runner/core/'), key: 'core-verdict', title: '真跑测试打分并留存记录', scope: 'runner/core/', tier: 4 },
   { match: (p) => p.startsWith('runner/atlas/') && /\/(?:scan-|assemble-atlas|hydrate-workbench|humanize|contract\.|index\.)/.test(p), key: 'atlas-scanner', title: '自动盘点项目功能与改乱风险', scope: 'runner/atlas/', tier: 3 },
-  { match: (p) => p.startsWith('runner/atlas/') && /\/(?:serve-atlas|ui-|wb-catalog|wb-jit-|wb-subagent|wb-uiboard|wb-dsh-)/.test(p), key: 'atlas-shell', title: '实时状态同步与过夜挂机', scope: 'runner/atlas/', tier: 2 },
+  { match: (p) => p.startsWith('runner/atlas/') && /\/(?:serve-atlas|ui-|wb-catalog|wb-jit-|wb-subagent|wb-dsh-|wb-forge-|wb-xray-|wb-story-)/.test(p), key: 'atlas-shell', title: '实时状态同步与过夜挂机', scope: 'runner/atlas/', tier: 2 },
   { match: (p) => p.startsWith('runner/atlas/'), key: 'atlas-canvas', title: '流程图拖拽、连线与展开收起', scope: 'runner/atlas/', tier: 3 },
   { match: (p) => p.startsWith('runner/shared/'), key: 'shared-prim', title: '共享底座原语与浏览器拉起器', scope: 'runner/shared/', tier: 0 },
   { match: (p) => p.startsWith('runner/cockpit/'), key: 'cockpit', title: '主控三级变焦驾驶舱视图', scope: 'runner/cockpit/', tier: 1 },
   { match: (p) => p.startsWith('runner/dsh/deps/'), key: 'dsh-deps', title: '自动安装检查工具（免配环境）', scope: 'runner/dsh/deps/', tier: 3 },
-  { match: (p) => p.startsWith('runner/dsh/uiboard/'), key: 'dsh-uiboard', title: '边看网页效果、边点选修改处', scope: 'runner/dsh/uiboard/', tier: 3 },
   { match: (p) => p.startsWith('runner/dsh/autopilot/'), key: 'dsh-autopilot', title: '工作流编译与多组件过夜挂机', scope: 'runner/dsh/autopilot/', tier: 2 },
   { match: (p) => p.startsWith('runner/dsh/'), key: 'dsh-host', title: '安排后台小助手分头改代码', scope: 'runner/dsh/host/', tier: 2 },
   { match: (p) => p.startsWith('skill/adapters/'), key: 'skill-adapters', title: '调用开源工具查漏洞与坏味道', scope: 'skill/adapters/', tier: 5 },
@@ -636,7 +634,6 @@ export function hydrateWorkbenchData(projectRoot, baseAtlas) {
   const siblingSandboxes = scanSiblingWorkspaces(projectRoot);
   const registeredTemplates = loadRegisteredAdapterTemplates(projectRoot);
   const depsBundle = inspectAllKnownWorkflowPacks(projectRoot, savedState.customPacks);
-  const uiboardToolchain = readUiToolchainStatus(projectRoot);
   const governance = buildGovernanceSummaryPayload(projectRoot);
   return {
     hostId: hostSandbox.id,
@@ -647,7 +644,6 @@ export function hydrateWorkbenchData(projectRoot, baseAtlas) {
     packDepReports: depsBundle.reports,
     sharedPool: depsBundle.sharedPool,
     depsRefreshStamp: depsBundle.refreshStamp,
-    uiboardToolchain,
     governance
   };
 }

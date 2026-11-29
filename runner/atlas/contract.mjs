@@ -30,15 +30,13 @@ export const ATLAS_SUBPACKS = Object.freeze({
     'runner/atlas/wb-layout-tidy.mjs',
     'runner/atlas/wb-render-cards.mjs',
     'runner/atlas/wb-render-wires.mjs',
+    'runner/atlas/wb-snap-rulers.mjs',
     'runner/atlas/wb-menus-viewport.mjs',
     'runner/atlas/wb-viewport-ops.mjs',
     'runner/atlas/wb-events-wheel-drop.mjs',
     'runner/atlas/wb-events-pointer.mjs',
     'runner/atlas/wb-events-actions.mjs',
     'runner/atlas/wb-history.mjs'
-  ]),
-  '@uiboard': Object.freeze([
-    'runner/atlas/wb-uiboard.mjs'
   ]),
   '@workflow': Object.freeze([
     'runner/atlas/wb-catalog.mjs',
@@ -47,7 +45,6 @@ export const ATLAS_SUBPACKS = Object.freeze({
     'runner/atlas/wb-story-player.mjs',
     'runner/atlas/wb-governance-panel.mjs',
     'runner/atlas/wb-forge-panel.mjs',
-    'runner/atlas/wb-review-annotator.mjs',
     'runner/atlas/ui-shell.mjs',
     'runner/atlas/wb-subagent.mjs'
   ]),

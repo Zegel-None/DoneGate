@@ -103,7 +103,7 @@ function dgStApplyCardDecorations(nodes, spotlightId) {
   const impBanner = document.getElementById('dg-impact-banner');
   const impBtn = document.getElementById('btn-impact-overlay');
   if (impBtn) impBtn.classList.toggle('is-active', Boolean(dgStoryState.impactOverlay));
-  if (!dgStoryState.impactOverlay || state.page !== 'sandbox' || state.leftTab === 'uiboard') {
+  if (!dgStoryState.impactOverlay || state.page !== 'sandbox' || state.leftTab === 'forge') {
     impBanner?.classList.add('hidden');
     return;
   }
@@ -139,7 +139,7 @@ function renderDgStoryAndImpactHud() {
   const player = dgStEnsureDomMounted();
   const tourBtn = document.getElementById('btn-story-tour');
   if (!player) return;
-  const inSandbox = state.page === 'sandbox' && state.leftTab !== 'uiboard';
+  const inSandbox = state.page === 'sandbox' && state.leftTab !== 'forge';
   const nodes = inSandbox ? dgStGetOrderedTourNodes() : [];
   if (tourBtn) tourBtn.classList.toggle('is-active', Boolean(dgStoryState.active && inSandbox));
   if (!inSandbox || !dgStoryState.active || !nodes.length) {

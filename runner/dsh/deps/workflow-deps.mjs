@@ -47,17 +47,7 @@ export const BUILTIN_CATALOG_PACK_SPECS = {
   'pack-android': { id: 'pack-android', name: '安卓应用工作流', nodes: [{ id: 'n-guard', tplId: 'tpl-anti-slop' }, { id: 'n-gradle', tplId: 'tpl-gradle', title: '安卓安装包构建', repoSlug: 'gradle/gradle', pinnedVersion: 'v8.10.2' }, { id: 'n-maestro', tplId: 'tpl-maestro', title: '安卓界面交互验收', repoSlug: 'mobile-dev-inc/Maestro', pinnedVersion: 'v1.38.1' }] },
   'pack-polish-loop': { id: 'pack-polish-loop', name: '去 AI 味润色工作流', nodes: [{ id: 'p-spec', tplId: 'tpl-openspec', title: '需求规格审校', repoSlug: 'Fission-AI/OpenSpec', pinnedVersion: 'v0.2.4' }, { id: 'p-loop', tplId: 'tpl-deai-polish' }, { id: 'p-final', tplId: 'tpl-prompt-gen' }] },
   'pack-web': { id: 'pack-web', name: '网页全栈工作流', nodes: [{ id: 'w-1', tplId: 'tpl-anti-slop' }, { id: 'w-2', tplId: 'tpl-biome-knip', title: '语法与死代码检查', repoSlug: 'biomejs/biome', pinnedVersion: 'v1.9.4' }, { id: 'w-3', tplId: 'tpl-router-rule' }, { id: 'w-4', tplId: 'tpl-playwright', title: '网页真机点击联调', repoSlug: 'microsoft/playwright', pinnedVersion: 'v1.48.0' }, { id: 'w-5', tplId: 'tpl-prompt-gen' }] },
-  'pack-release': { id: 'pack-release', name: '上线安全工作流', nodes: [{ id: 'r-1', tplId: 'tpl-gitleaks', title: '密钥密码防泄漏', repoSlug: 'gitleaks/gitleaks', pinnedVersion: 'v8.18.4' }, { id: 'r-2', tplId: 'tpl-router-ai' }] },
-  uiboard: {
-    id: 'uiboard', name: 'UI 看板增强套件（跨框架点选 / 拖拽 / Agent 自测）',
-    deps: [
-      { id: 'lovinsp', title: 'Lovinsp 跨框架 DOM 源码定位器', repo: 'lovstudio/lovinsp', version: 'v1.8.0', kind: 'npm-lib', pkg: 'lovinsp', allowHostEnv: false },
-      { id: 'react-grab', title: 'React Grab 组件栈拾取器', repo: 'aidenybai/react-grab', version: 'v0.1.0', kind: 'npm-lib', pkg: 'react-grab', allowHostEnv: false },
-      { id: 'puck', title: 'Puck 模块化拖拽布局核', repo: 'measuredco/puck', version: 'v0.24.1', kind: 'npm-lib', pkg: '@puckeditor/core', allowHostEnv: false },
-      { id: 'agent-browser', title: 'Vercel Agent Browser 自测 CLI', repo: 'vercel-labs/agent-browser', version: 'v0.43.0', kind: 'npm-cli', pkg: 'agent-browser', bin: 'agent-browser', allowHostEnv: false }
-    ],
-    nodes: []
-  }
+  'pack-release': { id: 'pack-release', name: '上线安全工作流', nodes: [{ id: 'r-1', tplId: 'tpl-gitleaks', title: '密钥密码防泄漏', repoSlug: 'gitleaks/gitleaks', pinnedVersion: 'v8.18.4' }, { id: 'r-2', tplId: 'tpl-router-ai' }] }
 };
 
 const sanitizeId = (s) => String(s || 'default').replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 80) || 'default';
@@ -469,15 +459,6 @@ function wfdMergeDiskReadyItems(diskTools, parsed, byId) {
   }
 }
 
-function wfdMergeUiboardReadyItems(root, byId) {
-  for (const d of BUILTIN_CATALOG_PACK_SPECS.uiboard.deps) {
-    const k = d.id.toLowerCase();
-    if (byId.has(k) || !d.pkg) continue;
-    const chk = verifyInstalledNpmPackage(root, d.pkg, 'uiboard');
-    if (chk.ok) byId.set(k, { id: d.id, version: chk.version, bin: chk.relPkgJson, source: 'shared-npm' });
-  }
-}
-
 function wfdFormatSharedSummaryLabel(readyItems) {
   if (readyItems.length === 0) return '';
   const labels = readyItems.map((x) => {
@@ -502,7 +483,6 @@ export function summarizeSharedPoolStatus(projectRoot, opts = {}) {
     });
   }
   wfdMergeDiskReadyItems(disk.tools, parsed, byId);
-  wfdMergeUiboardReadyItems(root, byId);
   const readyItems = [...byId.values()];
   return {
     sharedDepsDir: shared.relDir,
@@ -556,7 +536,7 @@ function wfdFindNamedWorkflowPack(root, wfId, opts) {
     const customPack = st.ok && st.value?.customPacks?.[wfId];
     if (customPack) return customPack;
   }
-  if ((opts.useCatalogSpec === true || wfId === 'uiboard') && BUILTIN_CATALOG_PACK_SPECS[wfId]) {
+  if (opts.useCatalogSpec === true && BUILTIN_CATALOG_PACK_SPECS[wfId]) {
     return BUILTIN_CATALOG_PACK_SPECS[wfId];
   }
   return null;

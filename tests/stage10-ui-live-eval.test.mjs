@@ -4,9 +4,8 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { evaluateUiAestheticsRubric, UI_AESTHETICS_RUBRIC_DIMENSIONS } from '../runner/dsh/uiboard/ui-aesthetics.mjs';
-import { runUiLiveEvaluation, uleResolvePlaywrightModule, uleValidateLocalTargetUrl } from '../runner/dsh/uiboard/ui-live-evaluator.mjs';
-import { handleUiBoardSubRoute } from '../runner/dsh/host/ui-board-routes.mjs';
+import { UI_AESTHETICS_RUBRIC_DIMENSIONS, evaluateUiAestheticsRubric, runUiLiveEvaluation, uleResolvePlaywrightModule, uleValidateLocalTargetUrl } from '../runner/dsh/autopilot/index.mjs';
+import { createDoneGateWebRouteHandler } from '../runner/dsh/host/host-routes.mjs';
 
 const REPO_ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 
@@ -50,19 +49,13 @@ describe('stage10: UI 4-dim aesthetics rubric & live browser evaluator', () => {
       expect(degraded.code).toBe('PLAYWRIGHT_UNAVAILABLE');
       expect(degraded.degraded).toBe(true);
 
-      let status = 0;
-      let raw = '';
-      const handled = await handleUiBoardSubRoute(
+      const webHandler = createDoneGateWebRouteHandler(tmp);
+      const uibHandled = await webHandler(
         { method: 'POST', url: '/donegate/api/uiboard/live-eval', headers: {} },
-        { writeHead(s) { status = s; }, end(c) { raw = String(c || ''); } },
-        '/uiboard/live-eval',
-        tmp,
-        { emit() {} },
-        async () => ({ htmlContent: '<html><body></body></html>', simulateMissingPlaywright: true })
+        { writeHead() {}, end() {} },
+        '/uiboard/live-eval'
       );
-      expect(handled).toBe(true);
-      expect(status).toBe(200);
-      expect(JSON.parse(raw).code).toBe('PLAYWRIGHT_UNAVAILABLE');
+      expect(uibHandled).toBe(false);
     } finally {
       rmSync(tmp, { recursive: true, force: true });
     }

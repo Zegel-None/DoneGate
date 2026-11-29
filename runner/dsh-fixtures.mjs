@@ -73,12 +73,12 @@ async function verifyQuoteAndReceiptProtocol(check) {
 
     const dshCap = formatQuoteCapsule({
       kind: 'ui', id: 'bridge-el-1', label: '保存按钮',
-      scopes: ['apps/web/Form.tsx'], uiOwner: 'runner/dsh/uiboard/ui-board-bridge.mjs'
+      scopes: ['apps/web/Form.tsx'], uiOwner: 'runner/dsh/autopilot/ui-live-evaluator.mjs'
     });
     const parsedDshCap = parseQuoteCapsule(dshCap);
-    assert.equal(parsedDshCap.uiOwner, 'runner/dsh/uiboard/ui-board-bridge.mjs');
-    assert.equal(parsedDshCap.sliceCmd, 'node runner/donegate.mjs slice uiboard-studio --focus runner/dsh/uiboard/ui-board-bridge.mjs');
-    assert.equal(deriveSliceCmdFromUiOwner('runner/atlas/wb-uiboard.mjs'), 'node runner/donegate.mjs slice atlas-workbench --focus runner/atlas/wb-uiboard.mjs');
+    assert.equal(parsedDshCap.uiOwner, 'runner/dsh/autopilot/ui-live-evaluator.mjs');
+    assert.equal(parsedDshCap.sliceCmd, 'node runner/donegate.mjs slice governance-autopilot --focus runner/dsh/autopilot/ui-live-evaluator.mjs');
+    assert.equal(deriveSliceCmdFromUiOwner('runner/atlas/wb-snap-rulers.mjs'), 'node runner/donegate.mjs slice atlas-workbench --focus runner/atlas/wb-snap-rulers.mjs');
     assert.equal(deriveSliceCmdFromUiOwner('runner/dsh/autopilot/quote-protocol.mjs'), 'node runner/donegate.mjs slice governance-autopilot --focus runner/dsh/autopilot/quote-protocol.mjs');
     assert.equal(deriveSliceCmdFromUiOwner('../evil.mjs'), null);
 

@@ -21,8 +21,6 @@ export function buildDshClientChatExtractSource() {
           sliceHints.push("node runner/donegate.mjs slice atlas-workbench --focus " + uiOwner);
         } else if (uiOwner && uiOwner.indexOf("runner/dsh/deps/") === 0) {
           sliceHints.push("node runner/donegate.mjs slice shared-deps-pool --focus " + uiOwner);
-        } else if (uiOwner && uiOwner.indexOf("runner/dsh/uiboard/") === 0) {
-          sliceHints.push("node runner/donegate.mjs slice uiboard-studio --focus " + uiOwner);
         } else if (uiOwner && uiOwner.indexOf("runner/dsh/autopilot/") === 0) {
           sliceHints.push("node runner/donegate.mjs slice governance-autopilot --focus " + uiOwner);
         } else if (uiOwner && uiOwner.indexOf("runner/dsh/") === 0) {

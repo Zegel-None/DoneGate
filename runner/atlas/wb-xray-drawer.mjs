@@ -125,7 +125,7 @@ function renderDgXrayDrawer() {
   const drawer = dgXrEnsureMountedDom();
   const toggleBtn = document.getElementById('btn-toggle-xray-drawer');
   if (!drawer) return;
-  if (state.page !== 'sandbox' || state.leftTab === 'uiboard') { drawer.classList.add('hidden'); return; }
+  if (state.page !== 'sandbox' || state.leftTab === 'forge') { drawer.classList.add('hidden'); return; }
   const selIds = state.selectedNodeIds instanceof Set ? [...state.selectedNodeIds] : [];
   const node = dgXrFindProductNodeById(selIds.length === 1 ? selIds[0] : dgXrayState.nodeId);
   if (selIds.length === 1 && node && node.semanticLevel && dgXrayState.pinnedClosedForId !== node.id) {

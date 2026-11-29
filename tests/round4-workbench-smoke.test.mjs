@@ -156,10 +156,9 @@ describe('Round 4 Zero-Magic-Number Modularity & Headless Browser Interactive Sm
       expect(initTheme).toBe('dark');
 
       // Issue #1: Auto-tidy & mode cycle across all 4 modes with zero runtime TypeError + UIBoard exit
-      await page.click('[data-rail-tab="uiboard"]');
-      expect(await page.evaluate(() => !document.getElementById('uiboard-stage').classList.contains('hidden'))).toBe(true);
+      expect(await page.evaluate(() => document.querySelector('[data-rail-tab="uiboard"]'))).toBeNull();
+      expect(await page.evaluate(() => document.getElementById('uiboard-stage'))).toBeNull();
       await page.click('#btn-auto-tidy');
-      expect(await page.evaluate(() => document.getElementById('uiboard-stage').classList.contains('hidden'))).toBe(true);
 
       const labelsSeen = [];
       for (let i = 0; i < 4; i++) {

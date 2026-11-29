@@ -1,4 +1,4 @@
-// 《测试问题记录 3》#5 / #8 / #9 专项回归单测：移除输入栏小框、子代理会话禁挂完结门抽屉/视图、UI看板自举套娃与传达到项目看板 grill me 闭环
+// 第三轮子代理会话界面隔离与移除冗余 UI 看板路由防回潮单测
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
@@ -8,7 +8,6 @@ import vm from 'node:vm';
 import { describe, expect, it } from 'vitest';
 import { buildWbDshBridge } from '../runner/atlas/wb-dsh-bridge.mjs';
 import { buildWbDshShell } from '../runner/atlas/wb-dsh-shell.mjs';
-import { buildWbUiBoardScript } from '../runner/atlas/wb-uiboard.mjs';
 import { renderDshClientBundleJs } from '../runner/dsh/host/client-bundle-gen.mjs';
 import { buildDshBundleDirectory } from '../runner/dsh/host/install-dsh-web.mjs';
 
@@ -154,7 +153,6 @@ function mountWorkbenchInVm(searchQuery = '', extraAtlas = {}) {
   const stageParent = makeEl('MAIN', 'main-row');
   const canvasStage = makeEl('DIV', 'canvas-stage');
   canvasStage.parentElement = stageParent;
-  const uiboardStage = makeEl('DIV', 'uiboard-stage');
   const postedToParent = [];
   const docClicks = [];
   const vmCtx = vm.createContext({
@@ -199,7 +197,7 @@ function mountWorkbenchInVm(searchQuery = '', extraAtlas = {}) {
     state: {
       page: 'sandbox',
       leftOpen: true,
-      leftTab: 'uiboard',
+      leftTab: 'workflows',
       theme: 'light',
       activePackId: 'pack-web',
       hostWorkspaceId: 'host-workspace',
@@ -229,8 +227,8 @@ function mountWorkbenchInVm(searchQuery = '', extraAtlas = {}) {
       postedToParent.push(msg);
     }
   };
-  vm.runInContext([buildWbDshBridge(), buildWbUiBoardScript(), buildWbDshShell()].join('\n'), vmCtx);
-  return { vmCtx, byId, bodyEl, uiboardStage, appendedBodyIds, postedToParent, docClicks };
+  vm.runInContext([buildWbDshBridge(), buildWbDshShell()].join('\n'), vmCtx);
+  return { vmCtx, byId, bodyEl, appendedBodyIds, postedToParent, docClicks };
 }
 
 describe('问题 #5 与问题 #9：精简输入栏完结门小框 + 严禁子代理/内嵌会话出现完结门抽屉与画布', () => {
@@ -278,164 +276,37 @@ describe('问题 #5 与问题 #9：精简输入栏完结门小框 + 严禁子代
     expect(standalone.byId.has('dsh-composer-shell')).toBe(true);
     expect(standalone.byId.get('dsh-composer-shell').innerHTML).toContain('id="dg-dsh-standalone-dock"');
 
-    const embedUi = mountWorkbenchInVm('?embed=uiboard');
-    expect(embedUi.byId.has('dsh-composer-shell')).toBe(false);
-    expect(embedUi.byId.has('dg-dsh-standalone-dock')).toBe(false);
-    vm.runInContext('renderUiBoardStageDom(false);', embedUi.vmCtx);
-    expect(embedUi.uiboardStage.innerHTML).toContain('完结门自举嵌套预览层（已防无限递归）');
-
     const subagentWb = mountWorkbenchInVm('?subagent=1');
     expect(subagentWb.byId.has('dsh-composer-shell')).toBe(false);
     expect(subagentWb.byId.has('dg-dsh-standalone-dock')).toBe(false);
   });
 });
 
-describe('问题 #8：UI 看板默认真实展示当前开发项目（开发完结门时套娃嵌套自身）+ 待传达功能记录进入 grill me 环节', () => {
-  it('开发完结门自身时嵌套渲染完结门真实工作台 UI，其他项目按真实前端文件或诚实引导页展示，且传达到项目看板落入 00 grill me 环节', async () => {
-    const tmp = mkdtempSync(join(tmpdir(), 'dg-r3-uib-'));
+describe('UI 看板物理退役防回潮核验', () => {
+  it('DSH 宿主包完全移除 /donegate/api/uiboard/* 路由并返回 404，保留 /donegate/api/canvas 正常工作', async () => {
+    const tmp = mkdtempSync(join(tmpdir(), 'dg-r3-sub-'));
     const bundleDir = join(tmp, 'bundle');
-    const emptyProj = join(tmp, 'empty-backend-proj');
-    const htmlProj = join(tmp, 'real-web-proj');
-    mkdirSync(emptyProj, { recursive: true });
-    mkdirSync(join(htmlProj, 'public'), { recursive: true });
-    writeFileSync(join(emptyProj, 'package.json'), '{"name":"pure-api-service"}\n', 'utf8');
-    writeFileSync(join(htmlProj, 'public', 'index.html'), '<!DOCTYPE html><html><body><h1>真实外部商城首页</h1><button id="pay">去结算</button></body></html>\n', 'utf8');
-
     buildDshBundleDirectory(REPO_ROOT, bundleDir);
     const hostMod = await import(pathToFileURL(join(bundleDir, 'lib', 'index.js')).href);
     let hostHandler = null;
-    const sessionCwds = {
-      'sess-self': REPO_ROOT,
-      'sess-empty': emptyProj,
-      'sess-real': htmlProj
-    };
     await hostMod.apply({
-      webServer: {
-        register(spec) {
-          hostHandler = spec.handler;
-          return () => {};
-        }
-      },
+      webServer: { register(spec) { hostHandler = spec.handler; return () => {}; } },
       effect() {},
-      get(svc) {
-        if (svc === 'agents') {
-          return {
-            get: (sid) => (sessionCwds[sid] ? { id: sid, cwd: sessionCwds[sid] } : null),
-            list: () => []
-          };
-        }
-        return null;
-      }
+      get() { return null; }
     }, { projectRoot: REPO_ROOT });
-
-    const server = createServer((req, res) => hostHandler(req, res));
+    const server = createServer(async (req, res) => {
+      const ok = await hostHandler(req, res);
+      if (!ok && !res.writableEnded) { res.writeHead(404); res.end('Not Found'); }
+    });
     await new Promise((r) => server.listen(0, '127.0.0.1', r));
     const baseUrl = `http://127.0.0.1:${server.address().port}`;
-
     try {
-      // 1) 开发 DoneGate 本仓时：自举“套娃”真实嵌套渲染完结门自身完整工作台 UI
-      const selfSt = await (await fetch(`${baseUrl}/donegate/api/uiboard/status?sessionId=sess-self`)).json();
-      expect(selfSt.ok).toBe(true);
-      expect(selfSt.uiboard.isSelfDoneGate).toBe(true);
-      expect(selfSt.uiboard.uiSourceKind).toBe('donegate-self');
-      expect(selfSt.uiboard.previewPath).toBe('/donegate/api/canvas?embed=uiboard');
-
-      const selfProtoHtml = await (await fetch(`${baseUrl}/donegate/api/uiboard/prototype?sessionId=sess-self`)).text();
-      expect(selfProtoHtml).toContain('完结门工作台');
-      expect(selfProtoHtml).toContain('/donegate/api/uiboard/bridge.js');
-      expect(selfProtoHtml).toContain('UIBOARD_EMBEDDED_BRIDGE');
-      expect(selfProtoHtml).not.toContain('智能协作与全流程数据中枢');
-
-      // 2) 含真实 public/index.html 的其他项目：渲染真实页面并注入拾取桥（绝不向第三方项目页面注入控制面令牌）
-      const realProtoHtml = await (await fetch(`${baseUrl}/donegate/api/uiboard/prototype?sessionId=sess-real`)).text();
-      expect(realProtoHtml).toContain('真实外部商城首页');
-      expect(realProtoHtml).toContain('/donegate/api/uiboard/bridge.js');
-      expect(realProtoHtml).not.toContain('donegate-session-token');
-      expect(realProtoHtml).not.toContain('智能协作与全流程数据中枢');
-
-      // 3) 尚无前端界面文件的项目：展示诚实引导页，绝不展示虚假样板间
-      const emptyProtoHtml = await (await fetch(`${baseUrl}/donegate/api/uiboard/prototype?sessionId=sess-empty`)).text();
-      expect(emptyProtoHtml).toContain('当前项目暂未检测到前端界面文件，可在左侧新增按钮/页面需求描述并传达到项目看板启动开发');
-      expect(emptyProtoHtml).not.toContain('智能协作与全流程数据中枢');
-      const tokMatch = emptyProtoHtml.match(/name="donegate-session-token"\s+content="([^"]+)"/);
-      expect(tokMatch).toBeTruthy();
-      const sessionTok = tokMatch[1];
-
-      // 4) 新增按钮/界面功能记录 -> 保存在 .donegate/uiboard-requirements.json -> 点击「传达到项目看板」落入 grill me 环节
-      const addReq = await (await fetch(`${baseUrl}/donegate/api/uiboard/requirements?sessionId=sess-empty`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-DoneGate-Session-Token': sessionTok },
-        body: JSON.stringify({
-          label: '导出月度对账单按钮',
-          description: '点击后校验账期范围，异步生成 CSV 并写入审计流水',
-          sourceFile: 'apps/web/BillingToolbar.tsx',
-          sourceLine: 28
-        })
-      })).json();
-      expect(addReq.ok).toBe(true);
-      const reqDisk = JSON.parse(readFileSync(join(emptyProj, '.donegate', 'uiboard-requirements.json'), 'utf8'));
-      expect(reqDisk.items).toHaveLength(1);
-      expect(reqDisk.items[0].status).toBe('pending');
-
-      const conveyRes = await (await fetch(`${baseUrl}/donegate/api/uiboard/convey-to-kanban?sessionId=sess-empty`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-DoneGate-Session-Token': sessionTok },
-        body: JSON.stringify({ requirementIds: [addReq.item.id] })
-      })).json();
-      expect(conveyRes.ok).toBe(true);
-      expect(conveyRes.conveyedCount).toBe(1);
-      expect(conveyRes.grillMeNode.step).toBe('00');
-      expect(conveyRes.grillMeNode.title).toBe('grill me · 需求澄清与立约');
-
-      const inboxLines = readFileSync(join(emptyProj, '.donegate', 'grill-me-inbox.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
-      expect(inboxLines).toHaveLength(1);
-      expect(inboxLines[0].label).toBe('导出月度对账单按钮');
-      expect(inboxLines[0].stage).toBe('grill-me');
-
-      const wbState = JSON.parse(readFileSync(join(emptyProj, '.donegate', 'workbench-state.json'), 'utf8'));
-      expect(wbState.grillMeNode.id).toBe('host-dom-grill-me');
-      expect(wbState.grillMeNode.step).toBe('00');
-      expect(wbState.grillMeNode.title).toBe('grill me · 需求澄清与立约');
-
-      // 5) 验证前端左栏文案为「待传达功能记录」与「📤 传达到项目看板」（彻底移除“接通”字样），且 DSH 嵌入态自动 postMessage dg:insert-quote 进入 grill me
-      const dshEmbedVm = mountWorkbenchInVm('?dsh=1&sessionId=sess-empty', {
-        project: { name: 'pure-api-service' }
-      });
-      dshEmbedVm.vmCtx.fetch = (url, init) => {
-        const fullUrl = url.startsWith('http') ? url : `${baseUrl}${url}`;
-        const mergedInit = init ? { ...init, headers: { ...(init.headers || {}), 'X-DoneGate-Session-Token': sessionTok } } : init;
-        return fetch(fullUrl, mergedInit);
-      };
-      await vm.runInContext('syncUiBoardBackendStatus(false)', dshEmbedVm.vmCtx);
-      const headEl = { innerHTML: '' };
-      const bodyEl = { innerHTML: '' };
-      const footEl = { innerHTML: '' };
-      dshEmbedVm.vmCtx.__h = headEl;
-      dshEmbedVm.vmCtx.__b = bodyEl;
-      dshEmbedVm.vmCtx.__f = footEl;
-      vm.runInContext('renderUiBoardDrawer(__h, __b, __f)', dshEmbedVm.vmCtx);
-      expect(bodyEl.innerHTML).toContain('➕ 新增按钮/界面功能记录');
-      expect(bodyEl.innerHTML).toContain('待传达功能记录');
-      expect(bodyEl.innerHTML).toContain('✓ 已传达到 grill me');
-      expect(bodyEl.innerHTML).not.toContain('假动作转真后端');
-      expect(bodyEl.innerHTML).not.toContain('一键接通');
-      expect(dshEmbedVm.vmCtx.REPO_SANDBOXES['host-workspace'].nodes[0].id).toBe('host-dom-grill-me');
-      expect(dshEmbedVm.vmCtx.REPO_SANDBOXES['host-workspace'].nodes[0].step).toBe('00');
-
-      // 再新增一条并触发前端传达，验证按钮「📤 传达到项目看板」与 postMessage dg:insert-quote
-      await fetch(`${baseUrl}/donegate/api/uiboard/requirements?sessionId=sess-empty`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-DoneGate-Session-Token': sessionTok },
-        body: JSON.stringify({ label: '批量归档按钮', description: '勾选多条已完成单据后一键归档' })
-      });
-      await vm.runInContext('syncUiBoardBackendStatus(false)', dshEmbedVm.vmCtx);
-      vm.runInContext('renderUiBoardDrawer(__h, __b, __f)', dshEmbedVm.vmCtx);
-      expect(bodyEl.innerHTML).toContain('📤 传达到项目看板');
-      await vm.runInContext('handleConveyRequirementsToKanban([])', dshEmbedVm.vmCtx);
-      const quoteMsg = dshEmbedVm.postedToParent.find((m) => m.type === 'dg:insert-quote');
-      expect(quoteMsg).toBeTruthy();
-      expect(quoteMsg.text).toContain('grill me · 需求澄清与立约');
-      expect(quoteMsg.text).toContain('批量归档按钮');
+      const uibRes = await fetch(`${baseUrl}/donegate/api/uiboard/status`);
+      expect(uibRes.status).toBe(404);
+      const canvasHtml = await (await fetch(`${baseUrl}/donegate/api/canvas`)).text();
+      expect(canvasHtml).toContain('id="snaplines-svg"');
+      expect(canvasHtml).not.toContain('id="uiboard-stage"');
+      expect(canvasHtml).not.toContain('btn-review-annotate');
     } finally {
       server.close();
       rmSync(tmp, { recursive: true, force: true });

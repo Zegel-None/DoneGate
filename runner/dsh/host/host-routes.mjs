@@ -17,8 +17,6 @@ import { loadAutopilotCheckpoint } from '../autopilot/index.mjs';
 import { loadCampaignCheckpoint } from '../autopilot/index.mjs';
 import { handleAutopilotSubRoute } from './autopilot-routes.mjs';
 import { handleGovernanceSubRoute } from './governance-routes.mjs';
-import { readUiToolchainStatus } from '../uiboard/index.mjs';
-import { handleUiBoardSubRoute } from './ui-board-routes.mjs';
 import { handleWorkflowJitSubRoute } from './workflow-jit-routes.mjs';
 import { handleForgeSubRoute } from './forge-routes.mjs';
 import { buildJitBootstrapSummary } from '../autopilot/index.mjs';
@@ -78,14 +76,12 @@ function syncHubDepsRefreshStamp(root, hub) {
   if (stamp.exists && stamp.seq > Number(hub.lastDepsRefreshSeq || 0)) {
     hub.lastDepsRefreshSeq = stamp.seq;
     const allDeps = inspectAllKnownWorkflowPacks(root);
-    const uiboardToolchain = readUiToolchainStatus(root);
     hub.emit({
       type: 'workflow_deps_updated',
       packId: stamp.workflowId || '_shared',
       refreshStamp: stamp,
       sharedPool: allDeps.sharedPool,
-      reports: allDeps.reports,
-      uiboardToolchain
+      reports: allDeps.reports
     });
   }
   return stamp;
@@ -134,20 +130,18 @@ async function handleSystemAndProjectRoutes(req, res, cleanPath, root, hub, opts
     const rec = reconcileSharedPoolOnRefresh(root, null, { trigger: 'atlas-refresh' });
     hub.lastDepsRefreshSeq = rec.refreshStamp.seq;
     const allDeps = inspectAllKnownWorkflowPacks(root);
-    const uiboardToolchain = readUiToolchainStatus(root);
     hub.emit({
       type: 'workflow_deps_updated',
       packId: '_shared',
       refreshStamp: rec.refreshStamp,
       sharedPool: allDeps.sharedPool,
-      reports: allDeps.reports,
-      uiboardToolchain
+      reports: allDeps.reports
     });
     mkdirSync(join(root, '.donegate'), { recursive: true });
     exportDashboardHtml(root, join(root, '.donegate', 'dashboard.html'));
     sendJson(res, 200, {
       ok: true, refreshedAt, depsRefreshStamp: rec.refreshStamp,
-      sharedPool: allDeps.sharedPool, packDepReports: allDeps.reports, uiboardToolchain,
+      sharedPool: allDeps.sharedPool, packDepReports: allDeps.reports,
       atlas: buildDashboardPayload(root)
     });
     return true;
@@ -265,7 +259,7 @@ function hrHandleEventAndBootstrapRoutes(req, res, cleanPath, root, hub) {
     const allDeps = inspectAllKnownWorkflowPacks(root);
     sendJson(res, 200, {
       ok: true, platform: process.platform, depsRefreshStamp,
-      sharedPool: allDeps.sharedPool, packDepReports: allDeps.reports, uiboardToolchain: readUiToolchainStatus(root),
+      sharedPool: allDeps.sharedPool, packDepReports: allDeps.reports,
       atlas: buildDashboardPayload(root), state: readSavedWorkbenchState(root),
       jit: buildJitBootstrapSummary(root), autopilot: loadAutopilotCheckpoint(root),
       campaign: loadCampaignCheckpoint(root), nodeTelemetry: Object.fromEntries(hub.nodeTelemetry),
@@ -387,9 +381,6 @@ async function hrHandleWorkflowPackSaveRoute(req, res, cleanPath, root, hub) {
 }
 
 async function handleSliceJudgeAndPackRoutes(req, res, cleanPath, root, hub, opts) {
-  if (cleanPath.startsWith('/uiboard/')) {
-    return handleUiBoardSubRoute(req, res, cleanPath, root, hub, readJsonBody, opts);
-  }
   if (cleanPath.startsWith('/jit/')) {
     return handleWorkflowJitSubRoute(req, res, cleanPath, root, hub, readJsonBody);
   }
@@ -552,14 +543,13 @@ function hrHandleObservationPreviewRoute(req, res, root, hub) {
 
 async function hrHandleDepsInspectRoute(req, res, root, hub) {
   const refreshStamp = syncHubDepsRefreshStamp(root, hub);
-  const uiboardToolchain = readUiToolchainStatus(root);
   if (req.method === 'GET') {
     const u = new URL(req.url || '/', 'http://127.0.0.1');
     const wfId = u.searchParams.get('workflow') || u.searchParams.get('packId') || null;
     const allDeps = inspectAllKnownWorkflowPacks(root);
     sendJson(res, 200, {
       ok: true, refreshStamp, sharedPool: allDeps.sharedPool,
-      reports: allDeps.reports, uiboardToolchain,
+      reports: allDeps.reports,
       report: readWorkflowDepsStatus(root, wfId)
     });
     return true;
@@ -567,12 +557,12 @@ async function hrHandleDepsInspectRoute(req, res, root, hub) {
   const body = await readJsonBody(req);
   if (body.packs && typeof body.packs === 'object') {
     const allDeps = inspectAllKnownWorkflowPacks(root, body.packs);
-    sendJson(res, 200, { ok: true, refreshStamp, sharedPool: allDeps.sharedPool, reports: allDeps.reports, uiboardToolchain });
+    sendJson(res, 200, { ok: true, refreshStamp, sharedPool: allDeps.sharedPool, reports: allDeps.reports });
     return true;
   }
   const allDeps = inspectAllKnownWorkflowPacks(root);
   const report = body.pack ? inspectWorkflowDeps(root, body.pack) : readWorkflowDepsStatus(root, body.workflowId || body.packId || null);
-  sendJson(res, 200, { ok: true, refreshStamp, sharedPool: allDeps.sharedPool, reports: allDeps.reports, uiboardToolchain, report });
+  sendJson(res, 200, { ok: true, refreshStamp, sharedPool: allDeps.sharedPool, reports: allDeps.reports, report });
   return true;
 }
 
@@ -583,7 +573,6 @@ async function hrHandleDepsRefreshRoute(req, res, root, hub) {
   hub.lastDepsRefreshSeq = rec.refreshStamp.seq;
   const extraPacks = (body.packs && typeof body.packs === 'object') ? body.packs : {};
   const allDeps = inspectAllKnownWorkflowPacks(root, extraPacks);
-  const uiboardToolchain = readUiToolchainStatus(root);
   let report = null;
   if (body.pack) report = inspectWorkflowDeps(root, body.pack);
   else if (wfId && allDeps.reports[wfId]) report = allDeps.reports[wfId];
@@ -591,11 +580,11 @@ async function hrHandleDepsRefreshRoute(req, res, root, hub) {
 
   hub.emit({
     type: 'workflow_deps_updated', packId: report.packId, refreshStamp: rec.refreshStamp,
-    sharedPool: allDeps.sharedPool, reports: allDeps.reports, report, uiboardToolchain
+    sharedPool: allDeps.sharedPool, reports: allDeps.reports, report
   });
   sendJson(res, 200, {
     ok: true, refreshStamp: rec.refreshStamp, sharedPool: allDeps.sharedPool,
-    reports: allDeps.reports, report, uiboardToolchain
+    reports: allDeps.reports, report
   });
   return true;
 }

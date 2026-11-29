@@ -8,8 +8,7 @@
  *   4. core-must-not-import-pilot-tools   runner/ 禁止依赖历史试点脚本
  *   5. layer0-shared-no-upward            L0 runner/shared/ 禁止依赖任何上层 runner 模块
  *   6. layer1-core-must-stay-headless     L1 runner/core/ 禁止依赖 atlas/dsh/cockpit/donegate.mjs
- *   7. layer1-deps-no-upward              L1 runner/dsh/deps/ 禁止依赖 uiboard/autopilot/host/atlas/core
- *   8. layer2-uiboard-no-upward           L2 runner/dsh/uiboard/ 禁止依赖 autopilot/host/atlas/core
+ *   7. layer1-deps-no-upward              L1 runner/dsh/deps/ 禁止依赖 autopilot/host/atlas/core
  *   9. layer3-autopilot-no-host-or-atlas  L3 runner/dsh/autopilot/ 禁止依赖 host/atlas/cockpit
  *  10. layer4-atlas-no-host-or-cli        L4 runner/atlas/ 禁止依赖 dsh/host、dsh 顶层门面、cockpit 与 donegate.mjs
  */
@@ -60,15 +59,8 @@ module.exports = {
     {
       name: 'layer1-deps-no-upward',
       severity: 'error',
-      comment: 'L1 共享依赖池（runner/dsh/deps/）仅可依赖 L0 原语，禁止向上依赖 uiboard/autopilot/host/atlas/core/cockpit',
+      comment: 'L1 共享依赖池（runner/dsh/deps/）仅可依赖 L0 原语，禁止向上依赖 autopilot/host/atlas/core/cockpit',
       from: { path: '^runner/dsh/deps/' },
-      to: { path: '^runner/(core|atlas|cockpit|donegate\\.mjs|dsh/(uiboard|autopilot|host|index\\.mjs|contract\\.mjs))' }
-    },
-    {
-      name: 'layer2-uiboard-no-upward',
-      severity: 'error',
-      comment: 'L2 页面工坊（runner/dsh/uiboard/）仅可依赖 L0/L1 deps，禁止向上依赖 autopilot/host/atlas/core/cockpit',
-      from: { path: '^runner/dsh/uiboard/' },
       to: { path: '^runner/(core|atlas|cockpit|donegate\\.mjs|dsh/(autopilot|host|index\\.mjs|contract\\.mjs))' }
     },
     {

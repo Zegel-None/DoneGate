@@ -405,7 +405,7 @@ const WB_RENDER_CARDS_LINES = [
   "      const trayEl = document.getElementById('dg-infra-tray');",
   "      const ghostEl = document.getElementById('dg-ghost-anchors');",
   "      const sb = REPO_SANDBOXES[state.viewingRepoId];",
-  "      const inSandbox = state.page === 'sandbox' && state.leftTab !== 'uiboard' && state.leftTab !== 'forge';",
+  "      const inSandbox = state.page === 'sandbox' && state.leftTab !== 'forge';",
   "      const isGovC4 = Boolean(inSandbox && (sb?.nodes || []).some((n) => n.semanticLevel));",
   "      document.body.setAttribute('data-c4-governed', isGovC4 ? '1' : '0');",
   "      const c4Pill = document.getElementById('dg-c4-level-pill');",

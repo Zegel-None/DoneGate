@@ -20,7 +20,6 @@ const CK_ADR_KEYWORD_HINTS = [
   { test: (r) => r.includes('runner/cockpit') || r.includes('变焦驾驶舱'), dom: '03', cid: 'donegate-cli' },
   { test: (r) => r.includes('runner/core'), dom: '03', cid: 'verdict-core' },
   { test: (r) => r.includes('runner/dsh/deps') || r.includes('shared-pool') || r.includes('workflow-deps'), dom: '04', cid: 'shared-deps-pool' },
-  { test: (r) => r.includes('runner/dsh/uiboard') || r.includes('Puck') || r.includes('uiboard'), dom: '04', cid: 'uiboard-studio' },
   { test: (r) => r.includes('runner/dsh/autopilot') || r.includes('autopilot') || r.includes('workflow-compiler'), dom: '04', cid: 'governance-autopilot' },
   { test: (r) => r.includes('runner/dsh') || r.includes('DeepSeek-Harness'), dom: '04', cid: 'dsh-host-plugin' },
   { test: (r) => r.includes('skill/adapters'), dom: '05', cid: 'masonry-adapters' },

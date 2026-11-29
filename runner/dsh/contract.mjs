@@ -13,14 +13,12 @@ export {
   writeStandaloneDepsCli
 } from './deps/index.mjs';
 export {
-  AESTHETIC_GROUPS, AESTHETIC_PROPOSALS, ARCHETYPE_CSS, UI_TOOLCHAIN_DEPS_PACK,
-  buildInjectedUiBridgeScript, isPuckInstalled, readUiToolchainStatus,
-  renderProposalArchetypeBody, resolveProposalArchetype
-} from './uiboard/index.mjs';
-export {
   buildElementQuotePayload, buildGovernanceSummaryPayload, deriveSliceCmdFromUiOwner,
   formatQuoteCapsule, normalizeUiOwner, parseQuoteCapsule,
-  parseQuotedTargetsFromMessage, verifySubagentNodeReceipt
+  ANTI_AI_SLOP_RULES, UI_AESTHETICS_RUBRIC_DIMENSIONS, UI_DUAL_VIEWPORTS,
+  auditHtmlAntiAiSlop, computeContrastRatio, evaluateDualViewportOverflow, evaluateUiAestheticsRubric,
+  parseQuotedTargetsFromMessage, runUiLiveEvaluation, uleResolvePlaywrightModule,
+  uleValidateLocalTargetUrl, verifySubagentNodeReceipt
 } from './autopilot/index.mjs';
 export {
   hagCreateControlPlaneGuard, hagInjectSessionTokenHtml,

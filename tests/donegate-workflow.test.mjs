@@ -12,8 +12,7 @@ import { checkWriteScopeMandate, collectGitDiffStats, getRunEventHub } from '../
 import { buildWinBatchSpawn } from '../skill/adapters/_shared.mjs';
 import { computeProjectStatus } from '../runner/core/state-calc.mjs';
 import { countEffectiveCodeLines } from '../skill/check-commit-hygiene.mjs';
-import { AESTHETIC_GROUPS, AESTHETIC_PROPOSALS } from '../runner/dsh/contract.mjs';
-import { auditHtmlAntiAiSlop, recommendAestheticProposals } from '../runner/dsh/uiboard/ui-aesthetics.mjs';
+import { ANTI_AI_SLOP_RULES, auditHtmlAntiAiSlop } from '../runner/dsh/contract.mjs';
 import { buildPreCommitScript, resolveSkillPrefix } from '../skill/install-hooks.mjs';
 
 describe('DoneGate 0.4.0 复核包、全流程进度卡、完结门工作台与跨盘符钩子', () => {
@@ -272,7 +271,7 @@ describe('DoneGate 0.4.0 复核包、全流程进度卡、完结门工作台与�
     }
   });
 
-  it('UI 看板美学引擎精准拦截紫粉渐变/纯 Emoji 反模式并提供 4 组 12 套专业方案', () => {
+  it('反 AI 模板味规则精准拦截紫粉霓虹渐变、纯 Emoji 按钮与不可读低对比度内联样式', () => {
     const badSlop = '<div style="background: linear-gradient(90deg, #8b5cf6, #ec4899)"><button>🚀</button></div>';
     const badAudit = auditHtmlAntiAiSlop(badSlop);
     expect(badAudit.pass).toBe(false);
@@ -280,16 +279,7 @@ describe('DoneGate 0.4.0 复核包、全流程进度卡、完结门工作台与�
 
     const cleanUi = '<div style="background: var(--ui-surface)"><button class="ui-btn">新建工单</button></div>';
     expect(auditHtmlAntiAiSlop(cleanUi).pass).toBe(true);
-
-    expect(AESTHETIC_GROUPS.length).toBe(4);
-    expect(AESTHETIC_PROPOSALS.length).toBe(12);
-    for (const grp of AESTHETIC_GROUPS) {
-      expect(AESTHETIC_PROPOSALS.filter((p) => p.group === grp).length).toBeGreaterThanOrEqual(2);
-    }
-
-    const props = recommendAestheticProposals('企业安全合规监控与审批台账', 3);
-    expect(props.length).toBe(3);
-    expect(new Set(props.map((p) => p.id)).size).toBe(3);
+    expect(ANTI_AI_SLOP_RULES.length).toBeGreaterThanOrEqual(4);
   });
 
   it('install-hooks 兼顾 Windows 盘符大小写、跨盘符绝对路径与 0.4.0 精简公开仓自检钩子', () => {

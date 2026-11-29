@@ -26,12 +26,11 @@ describe('Stage 3 · 跨文件 UI 锚点/导出符号影响面雷达 (impact) �
     expect(testPaths).toContain('tests/round3-toolbar-overview.test.mjs');
     expect(domImpact.suggestedVitestCommand).toContain('npx vitest run');
 
-    const rAnchor = dispatchCommand(['impact', 'btn-open-save-pack', '/donegate/api/uiboard/convey-to-kanban', '--json'], REPO_ROOT);
+    const rAnchor = dispatchCommand(['impact', 'btn-open-save-pack', '/donegate/api/forge/scaffold', '--json'], REPO_ROOT);
     expect(rAnchor.exitCode).toBe(0);
     const anchorImpact = JSON.parse(rAnchor.stdout);
     const anchorTests = anchorImpact.affectedTests.map((t) => t.file);
     expect(anchorTests).toContain('tests/round2-workbench.test.mjs');
-    expect(anchorTests).toContain('tests/round3-dsh-uiboard.test.mjs');
   });
 
   it('公开包内存干跑全绿，且同构门禁精准拦截漏装单测、缺失导入模块与未加 existsSync 的母仓私有目录断言', async () => {

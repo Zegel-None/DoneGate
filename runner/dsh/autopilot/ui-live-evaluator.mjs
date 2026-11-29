@@ -4,8 +4,7 @@ import { createServer } from 'node:http';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { maybeSpillHookOutput, retrieveSpilledLineRange, supersedeStaleSnapshots } from '../../shared/hook-output-spiller.mjs';
-import { computeContrastRatio, evaluateUiAestheticsRubric } from './ui-aesthetics.mjs';
-import { UI_DUAL_VIEWPORTS, evaluateDualViewportOverflow } from './ui-board-engine.mjs';
+import { UI_DUAL_VIEWPORTS, computeContrastRatio, evaluateDualViewportOverflow, evaluateUiAestheticsRubric } from './ui-live-evaluator/rubric-metrics.mjs';
 import {
   FORGED_DEEPSEEK_IMAGE_TOKEN, FORGED_VISION_TOKEN_REPLACEMENT, buildBrowserDomVisualProbeScript,
   createCdpJsonRpcSession, findLocalChromeBinary, parseDevToolsActivePort, sanitizeVisionSpecialTokens, uleExecuteCdpFallbackSession

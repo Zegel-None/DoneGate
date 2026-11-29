@@ -269,7 +269,7 @@ describe('DoneGate 密封契约切片与 1M×40%（400k）五段式子代理预�
     if (existsSync(join(REPO_ROOT, 'contracts/gate-tooling/contract.json'))) {
       const res = dispatchCommand(['slice', '--router-only', '--json'], REPO_ROOT);
       expect(res.exitCode).toBe(0);
-      expect(res.router.nodes.length).toBe(13);
+      expect(res.router.nodes.length).toBe(12);
       expect(res.router.budgetProfile.totalSessionBudgetTokens).toBe(400000);
       expect(res.router.topoOrder).toContain('atlas-workbench');
       expect(res.router.topoOrder).toContain('atlas-canvas');

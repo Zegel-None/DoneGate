@@ -76,6 +76,15 @@ const WB_STYLE_CANVAS_CSS = `
   .dg-rfx-wire-badge[data-rfx-badge="planned"] { color: var(--text-muted); border-style: dashed; }
   .dg-rfx-wire-badge[data-rfx-badge="absent_wire"] { color: var(--warn); border-color: rgba(217, 119, 6, 0.5); background: var(--warn-bg); }
   .dg-rfx-wire-badge[data-rfx-badge="divergent_stale"] { color: var(--err); border-color: rgba(220, 38, 38, 0.55); background: rgba(220, 38, 38, 0.08); }
+  .vs-align-line { stroke: #0ea5e9; stroke-width: 1.35; stroke-dasharray: 4 3; pointer-events: none; } .vs-align-line.is-center { stroke: #38bdf8; stroke-dasharray: 6 3 2 3; }
+  .vs-port-snap-halo { stroke: rgba(16, 185, 129, 0.24); stroke-width: 6; stroke-linecap: round; pointer-events: none; }
+  .vs-port-snap-line { stroke: #10b981; stroke-width: 1.85; stroke-linecap: round; pointer-events: none; }
+  .vs-port-snap-ring { fill: rgba(16, 185, 129, 0.16); stroke: #10b981; stroke-width: 1.8; pointer-events: none; } .vs-port-snap-pill { fill: #059669; pointer-events: none; }
+  .vs-gap-ruler { stroke: #e11d48; stroke-width: 1.65; pointer-events: none; } .vs-gap-cap { stroke: #e11d48; stroke-width: 1.75; stroke-linecap: round; pointer-events: none; }
+  .vs-gap-arrow { fill: none; stroke: #e11d48; stroke-width: 1.55; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+  .vs-gap-pill { fill: #e11d48; pointer-events: none; } .vs-size-ruler { stroke: #e11d48; stroke-width: 1.6; pointer-events: none; }
+  .vs-size-match-ref { stroke: #f43f5e; stroke-width: 1.5; stroke-dasharray: 3 2; pointer-events: none; }
+  .vs-ruler-label { font-size: 10.5px; font-weight: 600; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; fill: #ffffff; pointer-events: none; }
   .wire-hit:hover { stroke: rgba(128, 128, 128, 0.2) !important; }
   .gh-star-btn { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 5px; border: none; background: transparent; color: var(--text-muted); cursor: pointer; padding: 0; flex-shrink: 0; transition: transform 0.14s ease, color 0.14s ease, background 0.14s ease; }
   .gh-star-btn:hover { background: var(--surface-soft); color: #f59e0b; transform: scale(1.15); } .gh-star-btn.is-starred { color: #f59e0b; }

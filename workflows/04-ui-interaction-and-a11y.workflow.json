@@ -117,7 +117,7 @@
       "id": "ui-design-gate",
       "tplId": "tpl-human-gate",
       "title": "界面方案确认闸门",
-      "tip": "配合 DoneGate uiboard 三阶段看板确认色彩 Token 与控件方案后再写 JSX，避免整页推翻重做",
+      "tip": "先按需安装成熟开源 UI 组件套件（如 shadcn/ui）并确认语义色彩 Token 后再写页面，避免整页推翻重做",
       "repoSlug": "",
       "repoUrl": "",
       "pinnedVersion": "",

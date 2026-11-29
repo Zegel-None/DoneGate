@@ -5,7 +5,7 @@ const WB_GRAPH_ENGINE_LINES = [
   "    const state = {",
   "      page: 'workshop',                // 'workshop' (工作流) | 'sandbox' (项目看板)",
   "      leftOpen: true,",
-  "      leftTab: 'workflows',            // 'assets' (项目看板) | 'workflows' (工作流) | 'nodes' (节点库) | 'uiboard' (UI看板预留)",
+  "      leftTab: 'workflows',            // 'assets' (项目看板) | 'workflows' (工作流) | 'nodes' (节点库) | 'forge' (扩展工坊)",
   "      tidyMode: 'topo',                // 'topo' (拓扑结构) | 'horiz' (横向) | 'vert' (纵向) | 'snake' (S型近正方形)",
   "      rightOpen: true,",
   "      leftWidth: 224,",

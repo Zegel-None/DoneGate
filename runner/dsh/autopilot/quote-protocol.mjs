@@ -64,9 +64,6 @@ export function deriveSliceCmdFromUiOwner(rawUiOwner) {
   if (uiOwner.startsWith('runner/dsh/deps/')) {
     return `node runner/donegate.mjs slice shared-deps-pool --focus ${uiOwner}`;
   }
-  if (uiOwner.startsWith('runner/dsh/uiboard/')) {
-    return `node runner/donegate.mjs slice uiboard-studio --focus ${uiOwner}`;
-  }
   if (uiOwner.startsWith('runner/dsh/autopilot/')) {
     return `node runner/donegate.mjs slice governance-autopilot --focus ${uiOwner}`;
   }

@@ -40,7 +40,7 @@
 | **阶段 1 · 需求澄清与架构立约** | [`01-spec-and-architecture.workflow.json`](./01-spec-and-architecture.workflow.json) | `openspec` 规格冲突打回重修（`maxLoops: 3`） | 契约 `scope[]` 与 ADR 冻结签字 |
 | **阶段 2 · 数据库建模与迁移演进** | [`02-db-migration-rehearsal.workflow.json`](./02-db-migration-rehearsal.workflow.json) | `flyway` 真值演练 + `atlas` 漂移回修（`maxLoops: 3`） | 生产扩缩契约（Expand-Migrate-Contract）签字 |
 | **阶段 3 · 后端接口契约与逻辑** | [`03-api-contract-and-fuzz.workflow.json`](./03-api-contract-and-fuzz.workflow.json) | `schemathesis` 500 反例自动回修（`maxLoops: 4`） | （纯确定性测试流，全绿直通） |
-| **阶段 4 · 前端交互、五态与无障碍** | [`04-ui-interaction-and-a11y.workflow.json`](./04-ui-interaction-and-a11y.workflow.json) | `playwright` + Axe 无障碍联调回修（`maxLoops: 3`） | 16 条控件选型与 `uiboard` 审美方向冻结 |
+| **阶段 4 · 前端交互、五态与无障碍** | [`04-ui-interaction-and-a11y.workflow.json`](./04-ui-interaction-and-a11y.workflow.json) | `playwright` + Axe 无障碍联调回修（`maxLoops: 3`） | 16 条控件选型、开源 UI 套件与双视口对比度核验 |
 | **阶段 5 & 6 · 有牙测试与代码审查** | [`05-red-green-teeth-gate.workflow.json`](./05-red-green-teeth-gate.workflow.json) | `stryker` 存活变异体补断言回修（`maxLoops: 3`） | （PR 自动化门禁流，存活变异 > 0 硬拦） |
 | **阶段 7 · 供应链与代码安全覆盖族** | [`06-security-coverage-family.workflow.json`](./06-security-coverage-family.workflow.json) | `vuln-merge` 检出 P0 可达高危回修（`maxLoops: 3`） | 高危风险豁免签字 / 夜间深度 DAST 域名授权 |
 | **阶段 8–10 · 性能、文档与灰度发布** | [`07-perf-docs-and-canary-release.workflow.json`](./07-perf-docs-and-canary-release.workflow.json) | `k6` P95/P99 退化超阈值回修（`maxLoops: 3`） | 生产环境金丝雀流量放量签字 |

@@ -184,7 +184,6 @@ function srvAtlasRefreshJson(res, root, isRefresh) {
     ok: true, refreshedAt: new Date().toISOString(),
     sharedPool: r.atlas?.workbench?.sharedPool,
     packDepReports: r.atlas?.workbench?.packDepReports,
-    uiboardToolchain: r.atlas?.workbench?.uiboardToolchain,
     atlas: r.atlas
   });
 }

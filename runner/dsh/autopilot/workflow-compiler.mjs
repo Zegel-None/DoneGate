@@ -10,7 +10,7 @@ import {
   gdFormatIntegrityBannerText,
   probeTreeSitterWasmCell
 } from '../../core/contract.mjs';
-import { uleResolvePlaywrightModule } from '../uiboard/index.mjs';
+import { uleResolvePlaywrightModule } from './ui-live-evaluator.mjs';
 import { aosProbeOsSandbox } from './autopilot-os-sandbox.mjs';
 import { isPrivateNetworkAddress, validateEgressAllowlist } from './egress-allowlist-proxy.mjs';
 

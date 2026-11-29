@@ -128,11 +128,11 @@ describe('DoneGate 主控聚焦驾驶舱 (CBM 单底座 + 极薄契约/ADR + 末
     const cfgData = JSON.parse(cfgImpact.stdout);
     expect(cfgData.affectedProdFiles.length).toBeGreaterThanOrEqual(8);
 
-    const routeImpact = dispatchCommand(['impact', '/donegate/api/uiboard/inline-edit', '--json'], REPO_ROOT);
+    const routeImpact = dispatchCommand(['impact', '/donegate/api/forge/scaffold', '--json'], REPO_ROOT);
     expect(routeImpact.exitCode).toBe(0);
     const routeData = JSON.parse(routeImpact.stdout);
-    expect(routeData.affectedProdFiles.some((p) => p.file === 'runner/dsh/host/ui-board-routes.mjs')).toBe(true);
-    expect(routeData.transitiveTests.some((t) => t.file === 'tests/round3-dsh-uiboard.test.mjs')).toBe(true);
+    expect(routeData.affectedProdFiles.some((p) => p.file === 'runner/dsh/host/forge-routes.mjs')).toBe(true);
+    expect(routeData.affectedProdFiles.length).toBeGreaterThanOrEqual(1);
 
     // 传入目录路径不抛 EISDIR，而是展开目录下源码与配置联合分析波及面
     const dirImpact = dispatchCommand(['impact', 'runner/core', '--json'], REPO_ROOT);
@@ -184,7 +184,7 @@ describe('DoneGate 主控聚焦驾驶舱 (CBM 单底座 + 极薄契约/ADR + 末
     expect(partialBatch.stdout).toContain('=== [Zoom-2 单文件图谱视图] install-dsh-web.cmd');
     expect(partialBatch.stdout).toContain('部分目标未命中告警');
 
-    const wbEvents = dispatchCommand(['zoom', 'runner/atlas/wb-events-actions.mjs', 'runner/dsh/uiboard/ui-aesthetics.mjs'], REPO_ROOT);
+    const wbEvents = dispatchCommand(['zoom', 'runner/atlas/wb-events-actions.mjs', 'runner/dsh/autopilot/ui-live-evaluator.mjs'], REPO_ROOT);
     expect(wbEvents.exitCode).toBe(0);
     expect(wbEvents.stdout.length).toBeLessThan(8000);
 

@@ -184,7 +184,6 @@ function createToolbarDomHarness(atlas) {
     renderAll() {},
     setupAllEvents() {},
     fitCanvas() {},
-    reloadUiBoardIframe() {},
     getActiveNodesList: () => (REPO_SANDBOXES[state.hostWorkspaceId]?.nodes || []),
     getActiveSandboxContainer: () => (REPO_SANDBOXES[state.hostWorkspaceId] || { nodes: [], links: [] }),
     getActiveWorkshopGraph: () => (WORKFLOW_PACKS[state.activePackId] || { nodes: [], links: [] }),
@@ -211,7 +210,7 @@ describe('Round 3 顶栏精简、挂机状态切换、上下文感知工具栏�
     expect(cx.golfingIssues).toHaveLength(0);
 
     const wbDomSrc = readFileSync(join(REPO_ROOT, 'runner/atlas/wb-dom.mjs'), 'utf8');
-    expect(wbDomSrc).toContain('<line x1=\\"3\\" y1=\\"9\\" x2=\\"21\\" y2=\\"9\\"/>');
+    expect(wbDomSrc).toContain('<line x1=\\"9\\" y1=\\"3\\" x2=\\"9\\" y2=\\"21\\"/>');
     expect(wbDomSrc).not.toContain('<line x1=\\"3\\" y=\\"9\\"');
   });
 
@@ -325,12 +324,6 @@ describe('Round 3 顶栏精简、挂机状态切换、上下文感知工具栏�
     expect(runBtn.getAttribute('data-tip')).toContain('输出：');
     expect(refLabel.textContent).toBe('重扫项目代码');
     expect(refBtn.getAttribute('data-refresh-mode')).toBe('sandbox');
-
-    // 3) UI看板页（uiboard）
-    state.leftTab = 'uiboard';
-    vmCtx.renderLeftDrawer();
-    expect(refLabel.textContent).toBe('刷新界面预览');
-    expect(refBtn.getAttribute('data-refresh-mode')).toBe('uiboard');
 
     // 验证运行检查汇总反馈
     state.page = 'sandbox';

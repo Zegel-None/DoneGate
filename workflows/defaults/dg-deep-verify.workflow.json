@@ -122,10 +122,10 @@
       ],
       "exec": {
         "kind": "builtin_gate",
-        "scriptRel": "runner/dsh/uiboard/ui-live-evaluator.mjs",
+        "scriptRel": "runner/dsh/autopilot/ui-live-evaluator.mjs",
         "args": [],
         "passRoot": false,
-        "requireFile": "runner/dsh/uiboard/ui-live-evaluator.mjs"
+        "requireFile": "runner/dsh/autopilot/ui-live-evaluator.mjs"
       }
     },
     {

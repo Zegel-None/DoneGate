@@ -214,7 +214,7 @@ describe('Canvas-Batch 5: L4 5-in-1 Anti-Amnesia X-Ray Drawer & 4-Stage Self-Hea
       expect(xrayAudit.text).toContain('WHY 业务意图与决策链');
       expect(xrayAudit.text).toContain('CONTRACT 契约边界与真实载荷');
       expect(xrayAudit.text).toContain('PROGRESS 五阶机械进度与开源工作流装备');
-      expect(xrayAudit.text).toContain('addUiBoardRequirement');
+      expect(xrayAudit.text).toContain('discoverExistingRepoStarterContracts');
       expect(xrayAudit.text).toContain('预约时段的门店小程序');
       expect(xrayAudit.hasLineHit).toBe(true);
 

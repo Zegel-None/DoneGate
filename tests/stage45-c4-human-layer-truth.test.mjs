@@ -22,13 +22,16 @@ function loadPlaywrightOptional() {
 }
 
 describe('Stage 45: C4 Human Interaction Layer Truth & Frozen Contract Gate', () => {
-  it('1. physically retires wb-snap-rulers.mjs & wb-inline-rename.mjs from disk and WB_CONCAT_MANIFEST', () => {
-    expect(existsSync(join(REPO_ROOT, 'runner/atlas/wb-snap-rulers.mjs'))).toBe(false);
+  it('1. restores Visual Studio wb-snap-rulers.mjs while physically retiring wb-uiboard.mjs, wb-inline-rename.mjs & wb-review-annotator.mjs', () => {
+    expect(existsSync(join(REPO_ROOT, 'runner/atlas/wb-snap-rulers.mjs'))).toBe(true);
+    expect(existsSync(join(REPO_ROOT, 'runner/atlas/wb-uiboard.mjs'))).toBe(false);
     expect(existsSync(join(REPO_ROOT, 'runner/atlas/wb-inline-rename.mjs'))).toBe(false);
+    expect(existsSync(join(REPO_ROOT, 'runner/atlas/wb-review-annotator.mjs'))).toBe(false);
     const manifestPaths = WB_CONCAT_MANIFEST.map((m) => m.path);
-    expect(manifestPaths).not.toContain('runner/atlas/wb-snap-rulers.mjs');
+    expect(manifestPaths).toContain('runner/atlas/wb-snap-rulers.mjs');
+    expect(manifestPaths).not.toContain('runner/atlas/wb-uiboard.mjs');
     expect(manifestPaths).not.toContain('runner/atlas/wb-inline-rename.mjs');
-    expect(manifestPaths).toContain('runner/atlas/wb-review-annotator.mjs');
+    expect(manifestPaths).not.toContain('runner/atlas/wb-review-annotator.mjs');
   });
 
   it('2. serves on-demand L4 X-Ray slices via GET /api/donegate/xray?nodeId=... with self-healing code frames', async () => {
@@ -87,19 +90,19 @@ describe('Stage 45: C4 Human Interaction Layer Truth & Frozen Contract Gate', ()
       expect(c4CleanAudit.codeXrayBtn).toBe(false);
       expect(c4CleanAudit.c4LevelBadge).toContain('L1');
 
-      // (B) Verify governed product cards CANNOT be manually dragged out of deterministic Sugiyama coordinates
-      const dragBlocked = await page.evaluate(() => {
-        const first = getActiveNodesList()[0];
-        const origX = first.x;
-        const origY = first.y;
-        const el = document.getElementById(`card-${first.id}`);
-        const rect = el.getBoundingClientRect();
-        el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, clientX: rect.left + 20, clientY: rect.top + 14 }));
-        document.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: rect.left + 220, clientY: rect.top + 160 }));
-        document.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, clientX: rect.left + 220, clientY: rect.top + 160 }));
-        return { moved: first.x !== origX || first.y !== origY };
-      });
-      expect(dragBlocked.moved).toBe(false);
+      // (B) Verify Visual Studio smart snaplines-svg & computeMoveWithVsSnap are restored and UI看板 DOM is gone
+      const snapAudit = await page.evaluate(() => ({
+        hasSnapSvg: Boolean(document.getElementById('snaplines-svg')),
+        hasMoveSnapFn: typeof computeMoveWithVsSnap === 'function',
+        hasResizeSnapFn: typeof computeResizeWithVsSnap === 'function',
+        hasUiBoardTab: Boolean(document.querySelector('[data-rail-tab="uiboard"]')),
+        hasUiBoardStage: Boolean(document.getElementById('uiboard-stage'))
+      }));
+      expect(snapAudit.hasSnapSvg).toBe(true);
+      expect(snapAudit.hasMoveSnapFn).toBe(true);
+      expect(snapAudit.hasResizeSnapFn).toBe(true);
+      expect(snapAudit.hasUiBoardTab).toBe(false);
+      expect(snapAudit.hasUiBoardStage).toBe(false);
 
       // (C) Verify Semantic LOD switches data-lod="far|mid|near" and hides micro-list clutter at far zoom
       const lodAudit = await page.evaluate(() => {
@@ -153,17 +156,17 @@ describe('Stage 45: C4 Human Interaction Layer Truth & Frozen Contract Gate', ()
       expect(l3ShapeAudit.storeCapsules).toBeGreaterThanOrEqual(1);
       expect(l3ShapeAudit.stepCards).toBeGreaterThanOrEqual(1);
 
-      // (F) Verify Interactive Point-and-Annotate Review Mode ("🎯 点选批注") end-to-end
-      await page.click('#btn-review-annotate');
-      expect(await page.evaluate(() => document.body.classList.contains('is-dg-review-mode'))).toBe(true);
-      await page.click('#btn-run-check');
-      await page.waitForSelector('#dg-review-popover:not(.hidden)');
-      await page.fill('#dg-review-note-input', '希望将此主操作按钮改为更醒目的绿色填充');
-      await page.click('#btn-dg-review-save');
-      const exportedMd = await page.evaluate(() => window.buildDgReviewMarkdownReport());
-      expect(exportedMd).toContain('[DG-UI-FEEDBACK]');
-      expect(exportedMd).toContain('btn-run-check');
-      expect(exportedMd).toContain('希望将此主操作按钮改为更醒目的绿色填充');
+      // (F) Verify floating one-click review message window (#btn-review-annotate / #dg-review-popover / #dg-review-tray) is 100% gone
+      const noFloatingMsgAudit = await page.evaluate(() => ({
+        btn: Boolean(document.getElementById('btn-review-annotate')),
+        pop: Boolean(document.getElementById('dg-review-popover')),
+        tray: Boolean(document.getElementById('dg-review-tray')),
+        fn: typeof window.buildDgReviewMarkdownReport
+      }));
+      expect(noFloatingMsgAudit.btn).toBe(false);
+      expect(noFloatingMsgAudit.pop).toBe(false);
+      expect(noFloatingMsgAudit.tray).toBe(false);
+      expect(noFloatingMsgAudit.fn).toBe('undefined');
 
       expect(pageErrors).toEqual([]);
       expect(consoleErrors).toEqual([]);

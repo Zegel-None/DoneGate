@@ -12,7 +12,6 @@ import { ATLAS_SUBPACKS, buildProjectAtlas, WB_CONCAT_MANIFEST } from './atlas/i
 import { startAtlasHttpServer } from './dsh/host/serve-atlas.mjs';
 import { buildWbDshBridge } from './atlas/wb-dsh-bridge.mjs';
 import { buildWbDshShell } from './atlas/wb-dsh-shell.mjs';
-import { buildWbUiBoardScript } from './atlas/wb-uiboard.mjs';
 import { parseQuoteCapsule } from './dsh/contract.mjs';
 import { exportDashboardHtml } from './atlas/dashboard.mjs';
 
@@ -192,8 +191,8 @@ try {
     html.includes('exportActiveWorkflowJson') &&
     html.includes('importWorkflowJsonText') &&
     html.includes('triggerJudgePackForCard') &&
-    html.includes('id="uiboard-stage"') &&
-    html.includes('renderUiBoardDrawer') &&
+!html.includes('id="uiboard-stage"') &&
+    html.includes('id="snaplines-svg"') &&
     html.includes('在文件夹中打开') &&
     html.includes('data-sel-text') &&
     existsSync(join(proj, '.donegate/atlas.json')) &&
@@ -206,9 +205,9 @@ try {
     ['/donegate/api/ping', 'spawnSubagent: true', 'dg:dispatch-subagent', 'provision-node-dep', '/donegate/api/github/star', '/donegate/api/project/init', '/donegate/api/project/import', 'toggle-wf-grp', 'toggle-node-cat', 'focus-wf-group', 'rename-pack'].every((k) => html.includes(k)) &&
     !html.includes('state.provisionedPacks[pk.id] = true') && !html.includes("e.target.id === 'sel-host-sim'"));
 
-  c.check('UI 看板 <optgroup> 分组下拉、去手搓模式按钮、.h-full 全高内嵌窗口与 JIT 双窗口对比标绿完备',
-    ['<optgroup', 'uib-theme-select', 'h-full', 'flex:1 1 0%;width:100%;height:100%;border:0;display:block;', "kind: 'ui'", '按当前模块自动配好', 'data-jit-preset="auto"', '当前自动执行的检查步骤', 'deriveAutonomousTunedTplIds', 'is-diff-green'].every((k) => html.includes(k)) &&
-    ['uib-mode-edit', 'data-uib-act="add-block"', 'data-jit-switch-macro', 'dg-jit-req-input', 'data-jit-run-mutate'].every((k) => !html.includes(k)));
+  c.check('物理移除 UI 看板与悬浮发消息窗、恢复智能排布标尺且 JIT 双窗口对比标绿完备',
+    ['computeMoveWithVsSnap', 'computeResizeWithVsSnap', '按当前模块自动配好', 'data-jit-preset="auto"', '当前自动执行的检查步骤', 'deriveAutonomousTunedTplIds', 'is-diff-green'].every((k) => html.includes(k)) &&
+    ['uib-theme-select', 'id="uiboard-stage"', 'btn-review-annotate', 'data-jit-switch-macro', 'dg-jit-req-input', 'data-jit-run-mutate'].every((k) => !html.includes(k)));
 
   const railAssetsIdx = html.indexOf('data-rail-tab="assets"');
   const railWfIdx = html.indexOf('data-rail-tab="workflows"');
@@ -234,10 +233,10 @@ try {
     return ok;
   });
   c.check('ATLAS_SUBPACKS 五大功能子包零遗漏覆盖全部模块，且 WB_CONCAT_MANIFEST 与 render-html.mjs 拼装顺序一致',
-    JSON.stringify(subpackKeys) === JSON.stringify(['@scanner', '@canvas', '@uiboard', '@workflow', '@dsh-dock']) &&
+    JSON.stringify(subpackKeys) === JSON.stringify(['@scanner', '@canvas', '@workflow', '@dsh-dock']) &&
     JSON.stringify([...allSubpackFiles].sort()) === JSON.stringify(diskAtlasFiles) &&
     new Set(allSubpackFiles).size === allSubpackFiles.length &&
-    WB_CONCAT_MANIFEST.length >= 25 &&
+    WB_CONCAT_MANIFEST.length >= 24 &&
     manifestOrderMatchesRender);
 
   const requiredOwnerSnippets = [
@@ -246,7 +245,7 @@ try {
     'id="left-drawer" data-ui-owner="runner/atlas/wb-layout-tidy.mjs"',
     'id="cards-layer" data-ui-owner="runner/atlas/wb-render-cards.mjs"',
     'data-ui-owner="runner/atlas/wb-render-cards.mjs"',
-    'id="uiboard-stage" data-ui-owner="runner/atlas/wb-uiboard.mjs"',
+    'id="snaplines-svg" data-ui-owner="runner/atlas/wb-snap-rulers.mjs"',
     'class="dg-jit-modal" data-ui-owner="runner/atlas/wb-jit-workflow.mjs"',
     'id="ctx-root-menu" data-ui-owner="runner/atlas/wb-menus-viewport.mjs"',
     'id="atlas-overview-modal" data-ui-owner="runner/atlas/ui-views.mjs"',
@@ -325,7 +324,7 @@ try {
       resolveNodeFolders: (nd) => (nd.scopePaths || []).map((d) => ({ dir: d, file: d, note: '' }))
     });
     Object.assign(vmCtx, vmWin); vmCtx.window = vmCtx;
-    vm.runInContext([buildWbDshBridge(), buildWbUiBoardScript(), buildWbDshShell(), 'window.__dshRuntime = dshRuntime;'].join('\n'), vmCtx);
+    vm.runInContext([buildWbDshBridge(), buildWbDshShell(), 'window.__dshRuntime = dshRuntime;'].join('\n'), vmCtx);
 
     const fireAltDown = (target) => {
       const ev = { target, altKey: true, button: 0, preventDefault() {}, stopPropagation() {}, stopImmediatePropagation() {} };
@@ -342,29 +341,16 @@ try {
     fireAltDown(wfRowEl);
     fireAltDown(cardDom);
     fireAltDown(jitBtn);
-    for (const fn of (winListeners.message || [])) {
-      await fn({
-        data: {
-          source: 'dg-ui-bridge',
-          type: 'dg-ui:element-selected',
-          payload: { tag: 'button', label: '立即付款', sourceFile: 'apps/web/PayBtn.tsx', sourceLine: 19, actionId: 'act-pay', uiOwner: 'runner/atlas/wb-uiboard.mjs' }
-        }
-      });
-    }
-
     const parsedQuotes = vmCtx.__dshRuntime.quotes.map((q) => parseQuoteCapsule(q.text));
-    c.check('wb-dsh-shell 与 ui-board-bridge 拾取全区域元素 100% 注入 uiOwner/sliceCmd，且画布契约节点卡同时保留业务域 scopes',
-      parsedQuotes.length === 5 &&
+    c.check('wb-dsh-shell 拾取全区域元素 100% 注入 uiOwner/sliceCmd，且画布契约节点卡同时保留业务域 scopes',
+      parsedQuotes.length === 4 &&
       parsedQuotes[0]?.uiOwner === 'runner/atlas/ui-shell.mjs' &&
       parsedQuotes[0]?.sliceCmd === 'node runner/donegate.mjs slice atlas-workbench --focus runner/atlas/ui-shell.mjs' &&
       parsedQuotes[1]?.uiOwner === 'runner/atlas/wb-layout-tidy.mjs' &&
       parsedQuotes[2]?.uiOwner === 'runner/atlas/wb-render-cards.mjs' &&
       parsedQuotes[2]?.contracts.includes('shop-main') &&
       parsedQuotes[2]?.scopes.includes('apps/web/') &&
-      parsedQuotes[3]?.uiOwner === 'runner/atlas/wb-jit-workflow.mjs' &&
-      parsedQuotes[4]?.uiOwner === 'runner/atlas/wb-uiboard.mjs' &&
-      parsedQuotes[4]?.scopes.includes('apps/web/PayBtn.tsx') &&
-      parsedQuotes[4]?.sliceCmd === 'node runner/donegate.mjs slice atlas-workbench --focus runner/atlas/wb-uiboard.mjs');
+      parsedQuotes[3]?.uiOwner === 'runner/atlas/wb-jit-workflow.mjs');
   }
 
   // 4. 真测后台实时服务：刷新重扫 + 负坐标落盘 + 目录解析 + 工作流依赖巡检与隔离补齐路由
@@ -468,40 +454,11 @@ try {
     await new Promise((r) => mockDevSrv.listen(0, '127.0.0.1', r));
     const devPort = mockDevSrv.address().port;
     try {
-      const uibSt = await (await fetch(`${srvInfo.url}donegate/api/uiboard/status`)).json();
-      const bridgeTxt = await (await fetch(`${srvInfo.url}donegate/api/uiboard/bridge.js`)).text();
-      const proxyHtml = await (await fetch(`${srvInfo.url}donegate/api/uiboard/proxy?url=` + encodeURIComponent(`http://127.0.0.1:${devPort}/`))).text();
-      const ssrfResp = await fetch(`${srvInfo.url}donegate/api/uiboard/proxy?url=` + encodeURIComponent('https://example.com/'));
-      const lockRes = await (await fetch(`${srvInfo.url}donegate/api/uiboard/theme-lock`, {
-        method: 'POST', headers: authHeaders,
-        body: JSON.stringify({ proposalId: 'industrial-dark', projectName: 'DemoApp' })
-      })).json();
-      const layRes = await (await fetch(`${srvInfo.url}donegate/api/uiboard/layout`, {
-        method: 'POST', headers: authHeaders,
-        body: JSON.stringify({ op: 'add', blockType: 'confirm_modal_trigger' })
-      })).json();
-      const spRes = await (await fetch(`${srvInfo.url}donegate/api/uiboard/self-play`, {
-        method: 'POST', headers: authHeaders, body: '{}'
-      })).json();
-      const wireRes = await (await fetch(`${srvInfo.url}donegate/api/uiboard/wire-backend`, {
-        method: 'POST', headers: authHeaders,
-        body: JSON.stringify({ actionIds: ['act-create-order'], markWired: true })
-      })).json();
-      const uibProv = await (await fetch(`${srvInfo.url}donegate/api/uiboard/provision`, {
-        method: 'POST', headers: authHeaders, body: '{}'
-      })).json();
-      c.check('UI 看板三阶段闭环：同源代理注入桥（防 SSRF）、多套美学锁 MASTER.md、JSON 拖拽加块、Agent 自测与假动作转真后端全通',
-        Boolean(
-          uibSt.ok && (uibSt.uiboard.allProposals || uibSt.uiboard.proposals).length >= 3 &&
-          bridgeTxt.includes('dg-ui:element-selected') && bridgeTxt.includes('resolveUiOwner') && bridgeTxt.includes('dg-ui:apply-tokens') && !bridgeTxt.includes('dg-ui:set-mode') &&
-          proxyHtml.includes('PayBtn.tsx:19:5') && proxyHtml.includes('/donegate/api/uiboard/bridge.js') &&
-          ssrfResp.status === 400 &&
-          lockRes.ok && existsSync(join(proj, 'design-system/MASTER.md')) &&
-          layRes.ok && layRes.layout.content.length === 5 &&
-          spRes.ok && spRes.checkedControls >= 5 && spRes.aestheticsPass === true &&
-          wireRes.ok && wireRes.targetCount === 1 && wireRes.uiboard.wiring.actions.find((a) => a.actionId === 'act-create-order')?.status === 'wired' &&
-          uibProv.ok && uibProv.depsDir === 'workflows/.deps/uiboard'
-        ));
+      void devPort;
+      const uibRemoved = await fetch(`${srvInfo.url}donegate/api/uiboard/status`);
+      const forgeList = await (await fetch(`${srvInfo.url}donegate/api/forge/plugins`)).json();
+      c.check('已物理退役 /donegate/api/uiboard/* 套娃路由并保留开源工坊列表接口',
+        Boolean(uibRemoved.status === 404 && forgeList.ok && Array.isArray(forgeList.plugins)));
     } finally {
       mockDevSrv.close();
     }

@@ -13,7 +13,6 @@ const HUMAN_CAPABILITY_TITLES = {
   'host-dom-atlas-shell': '实时状态同步与过夜挂机',
   'host-dom-atlas-canvas': '流程图拖拽、连线与展开收起',
   'host-dom-dsh-deps': '自动安装检查工具（免配环境）',
-  'host-dom-dsh-uiboard': '边看网页效果、边点选修改处',
   'host-dom-dsh-host': '安排后台小助手分头改代码',
   'host-dom-skill-adapters': '调用开源工具查漏洞与坏味道',
   'host-dom-skill-gates': '拦截 AI 偷懒删功能与绕脑代码',

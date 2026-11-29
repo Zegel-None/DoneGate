@@ -143,7 +143,7 @@ function runGate4And5Runtime(root, doInstall) {
     "const root = process.cwd();",
     "const atlas = buildProjectAtlas(root);",
     "const html = renderAtlasWorkbenchHtml(atlas);",
-    "if (!html.includes('btn-sb-code-xray') || !html.includes('dg-check-fail-banner')) process.exit(2);",
+    "if (!html.includes('dg-xray-drawer') || !html.includes('dg-check-fail-banner')) process.exit(2);",
     `if (${initFlag}) { const sk = ensureSharedPoolSkeleton(root); if (!sk.cliPath) process.exit(3); }`,
     "console.log('ATLAS_HTML_BYTES=' + html.length);"
   ].join(' ');

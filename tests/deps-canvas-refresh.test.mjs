@@ -8,8 +8,8 @@ import { pathToFileURL } from 'node:url';
 import vm from 'node:vm';
 import { describe, expect, it } from 'vitest';
 import {
-  BUILTIN_CATALOG_PACK_SPECS, buildInjectedUiBridgeScript, parseFlexibleDepsManifest,
-  provisionWorkflowDeps, readUiToolchainStatus, readWorkflowDepsStatus
+  BUILTIN_CATALOG_PACK_SPECS, parseFlexibleDepsManifest,
+  provisionWorkflowDeps, readWorkflowDepsStatus
 } from '../runner/dsh/index.mjs';
 import { buildDshBundleDirectory } from '../runner/dsh/host/install-dsh-web.mjs';
 
@@ -198,79 +198,11 @@ describe('DSH 会话动态工作区、免重下二进制兜底识别、画布刷
 
       const cliAbs = join(sessionWs, 'workflows', '.deps', '_shared', 'dg-deps-cli.mjs');
       spawnSync(process.execPath, [cliAbs, 'write-launchers', '--bin', 'agent-browser', '--npm-bin'], { cwd: sessionWs, encoding: 'utf8' });
-      // 连续对多包执行 mark-ready --label，验证不覆盖 uiboard 顶层套件名且不抹掉 _shared 已有的 gradle！
-      provisionWorkflowDeps(sessionWs, BUILTIN_CATALOG_PACK_SPECS.uiboard);
-      spawnSync(process.execPath, [cliAbs, 'mark-ready', '--id', 'lovinsp', '--kind', 'npm-lib', '--pkg', 'lovinsp', '--workflow', 'uiboard', '--label', 'Lovinsp 1.8.0', '--version', '1.8.0'], { cwd: sessionWs });
-      spawnSync(process.execPath, [cliAbs, 'mark-ready', '--id', 'puck', '--kind', 'npm-lib', '--pkg', '@puckeditor/core', '--workflow', 'uiboard', '--label', 'Puck 0.24.1', '--version', '0.24.1'], { cwd: sessionWs });
-
-      const uibManifest = JSON.parse(readFileSync(join(sessionWs, 'workflows', '.deps', 'uiboard', 'manifest.json'), 'utf8'));
-      expect(uibManifest.label).toContain('UI 看板增强套件');
+      // 验证已移除 /donegate/api/uiboard/* 路由且 _shared 已有的 gradle 保持完整！
       const sharedManifest = JSON.parse(readFileSync(join(sessionWs, 'workflows', '.deps', '_shared', 'manifest.json'), 'utf8'));
       expect(sharedManifest.installed.gradle?.ready).toBe(true);
-
-      const tc = readUiToolchainStatus(sessionWs);
-      expect(tc.ready).toBe(true);
-      expect(tc.badgeLabel).toBe('✓ 增强套件已激活 (4/4)');
-      expect(tc.versions.puck).toBe('0.24.1');
-
-      // 4) 真激活 ?editor=puck 可视化编排画布 + layout 属性实时落盘
-      const puckHtml = await (await fetch(`${baseUrl}/donegate/api/uiboard/prototype?editor=puck&sessionId=sess-w11`)).text();
-      expect(puckHtml).toContain('data-puck-editor="active"');
-      expect(puckHtml).toContain('@puckeditor/core@0.24.1 已激活');
-
-      const mutRes = await (await fetch(`${baseUrl}/donegate/api/uiboard/layout?sessionId=sess-w11`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json', ...authHeaders },
-        body: JSON.stringify({ op: 'update_props', blockId: 'blk-hero', props: { headline: 'Puck 实时拖拽编排已落盘' } })
-      })).json();
-      expect(mutRes.ok).toBe(true);
-
-      // 5) 真激活 lovinsp + react-grab 组件栈与 DOM 快照抓取
-      const protoHtml = await (await fetch(`${baseUrl}/donegate/api/uiboard/prototype?sessionId=sess-w11`)).text();
-      expect(protoHtml).toContain('data-lovinsp-active="1"');
-      expect(protoHtml).toContain('data-react-grab-active="1"');
-      expect(protoHtml).toContain('data-insp-path=');
-      expect(protoHtml).toContain('data-component-stack=');
-      expect(protoHtml).toContain('Puck 实时拖拽编排已落盘');
-
-      const docEvents = {}, posted = [];
-      const mockSection = {
-        tagName: 'SECTION', parentElement: null,
-        getAttribute: (k) => (k === 'data-component-stack' ? 'UIPrototype > editorial-asymmetric > hero_nav#blk-hero' : (k === 'data-insp-path' ? '.donegate/ui-prototype/index.html:24:1' : null))
-      };
-      const mockBtn = {
-        tagName: 'BUTTON', id: 'cta-1', innerText: '新建业务单据', outerHTML: '<button id="cta-1" data-dg-action="act-create-order">新建业务单据</button>',
-        parentElement: mockSection, closest: () => mockBtn,
-        getAttribute: (k) => (k === 'data-dg-action' ? 'act-create-order' : (k === 'data-dg-wiring' ? 'mock' : null)),
-        getBoundingClientRect: () => ({ left: 10, top: 20, bottom: 50, width: 100, height: 30 })
-      };
-      const bodyMock = { appendChild() {}, getAttribute: (k) => ((k === 'data-lovinsp-active' || k === 'data-react-grab-active') ? '1' : null) };
-      vm.runInNewContext(buildInjectedUiBridgeScript(), {
-        window: { location: { pathname: '/' }, innerWidth: 1024, parent: { postMessage: (m) => posted.push(m) }, addEventListener() {} },
-        document: {
-          body: bodyMock,
-          documentElement: { style: { setProperty() {} } },
-          createElement: () => ({ style: {}, setAttribute() {}, getAttribute: () => '1' }),
-          addEventListener: (ev, fn) => {
-            if (!docEvents[ev]) docEvents[ev] = [];
-            docEvents[ev].push(fn);
-          }
-        },
-        Date, Math, Object, String, Number
-      });
-      for (const fn of (docEvents.pointerdown || [])) {
-        fn({ target: mockBtn, altKey: true, button: 0, preventDefault() {}, stopPropagation() {}, stopImmediatePropagation() {} });
-      }
-      expect(posted[0].type).toBe('dg-ui:element-selected');
-      expect(posted[0].payload.componentStack).toEqual(['UIPrototype', 'editorial-asymmetric', 'hero_nav#blk-hero']);
-      expect(posted[0].payload.domSnapshot).toContain('act-create-order');
-
-      // 6) 真激活 agent-browser 异步回环自测（不传 liveUrl 亦自动拉起本机回环页实跑快照）
-      const spRes = await (await fetch(`${baseUrl}/donegate/api/uiboard/self-play?sessionId=sess-w11`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json', ...authHeaders }, body: JSON.stringify({})
-      })).json();
-      expect(spRes.ok).toBe(true);
-      expect(spRes.engine).toBe('agent-browser');
-      expect(spRes.cliSnapSummary).toContain('新建业务单据');
+      const uibGone = await fetch(`${baseUrl}/donegate/api/uiboard/status?sessionId=sess-w11`);
+      expect(uibGone.status).toBe(404);
     } finally {
       server.close();
       rmSync(rootTmp, { recursive: true, force: true });

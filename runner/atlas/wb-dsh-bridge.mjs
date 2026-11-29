@@ -50,7 +50,6 @@ function resolveNodeScopeMeta(node) {
 function fallbackUiOwnerByKind(kind) {
   if (kind === 'card' || kind === 'multi' || kind === 'group') return 'runner/atlas/wb-render-cards.mjs';
   if (kind === 'wire') return 'runner/atlas/wb-render-wires.mjs';
-  if (kind === 'ui') return 'runner/atlas/wb-uiboard.mjs';
   if (kind === 'workflow' || kind === 'project') return 'runner/atlas/wb-layout-tidy.mjs';
   return 'runner/atlas/ui-shell.mjs';
 }
@@ -244,7 +243,7 @@ function uiShRenderCheckFailBanner() {
   const bar = document.getElementById('dg-check-fail-banner');
   if (!bar) return;
   const list = Array.isArray(state.lastRunFailedNodes) ? state.lastRunFailedNodes : [];
-  const show = state.page === 'workshop' && state.leftTab !== 'uiboard' && list.length > 0;
+  const show = state.page === 'workshop' && list.length > 0;
   bar.classList.toggle('hidden', !show);
   bar.classList.toggle('flex', show);
   if (!show) { bar.innerHTML = ''; return; }

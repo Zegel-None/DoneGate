@@ -133,45 +133,16 @@ describe('stage16: self-debug hardening regression suite (P0/P1/P2)', () => {
       expect(rObsRead.json.sourcePath).toBe('.donegate/previews/biome-record.md');
       expect(existsSync(join(tmp, '.donegate', 'previews', 'biome-record.md'))).toBe(true);
 
-      // 5. /uiboard/inline-edit blocks sibling prefix traversal and protected DoneGate files
+      // 5. /file-preview blocks sibling prefix traversal and /uiboard/* routes are completely removed (unhandled 404)
       const sibBase = sibling.split(/[\\/]/).pop();
-      const rSibEdit = await invokeMockRoute(handler, {
-        method: 'POST', subPath: '/uiboard/inline-edit', headers: auth,
-        body: { sourceFile: `../${sibBase}/secret.html`, before: 'secret', after: 'pwned' }
+      const rSibPreview = await invokeMockRoute(handler, {
+        method: 'GET', subPath: `/file-preview?path=${encodeURIComponent(`../${sibBase}/secret.html`)}`
       });
-      expect(rSibEdit.status).toBe(403);
-      writeFileSync(join(tmp, 'thresholds.json'), '{"a":1}', 'utf8');
-      const rProtEdit = await invokeMockRoute(handler, {
-        method: 'POST', subPath: '/uiboard/inline-edit', headers: auth,
-        body: { sourceFile: 'thresholds.json', before: '1', after: '2' }
+      expect(rSibPreview.status).toBeGreaterThanOrEqual(400);
+      const rUibGone = await invokeMockRoute(handler, {
+        method: 'GET', subPath: '/uiboard/status'
       });
-      expect(rProtEdit.status).toBe(403);
-
-      // 6. /uiboard/proxy blocks 3xx SSRF redirect & sandboxes SVG
-      const redirSrv = createServer((req, res) => {
-        if (req.url === '/redir') {
-          res.writeHead(302, { Location: 'https://example.com/internal' });
-          res.end();
-        } else {
-          res.writeHead(200, { 'Content-Type': 'image/svg+xml' });
-          res.end('<svg><script>alert(1)</script></svg>');
-        }
-      });
-      await new Promise((r) => redirSrv.listen(0, '127.0.0.1', r));
-      const pPort = redirSrv.address().port;
-      try {
-        const rRedir = await invokeMockRoute(handler, {
-          method: 'GET', subPath: `/uiboard/proxy?url=${encodeURIComponent(`http://127.0.0.1:${pPort}/redir`)}`
-        });
-        expect(rRedir.status).toBe(400);
-        const rSvg = await invokeMockRoute(handler, {
-          method: 'GET', subPath: `/uiboard/proxy?url=${encodeURIComponent(`http://127.0.0.1:${pPort}/icon.svg`)}`
-        });
-        expect(rSvg.status).toBe(200);
-        expect(String(rSvg.headers['Content-Security-Policy'] || '')).toContain('sandbox');
-      } finally {
-        redirSrv.close();
-      }
+      expect(rUibGone.raw).toBe('');
 
       // 7. Workspace folder & file URL safety
       const safeRes = resolveSafeWorkspaceFolders(tmp, [`../${sibBase}/secret.html`]);

@@ -39,26 +39,26 @@ describe('Stage 12: DSH 插件鉴权与合规安装 P0 加固', () => {
     expect(src).toContain('sessionToken: instanceSessionToken');
   });
 
-  it('requireAuth=true 时 GET /uiboard/prototype 注入 Session Token，且 POST /uiboard/layout 带令牌 200、缺令牌 403', async () => {
-    const tmp = mkdtempSync(join(tmpdir(), 'dg-s12-puck-'));
+  it('requireAuth=true 时 GET /canvas 注入 Session Token，且 POST /deps/refresh 带令牌 200、缺令牌 403', async () => {
+    const tmp = mkdtempSync(join(tmpdir(), 'dg-s12-auth-'));
     try {
       const handler = createDoneGateWebRouteHandler(tmp, { requireAuth: true, sessionToken: 'a'.repeat(64) });
       const getRes = makeMockRes();
-      const handledGet = await handler(makeMockReq('GET', '/donegate/api/uiboard/prototype?editor=puck'), getRes, '/uiboard/prototype');
+      const handledGet = await handler(makeMockReq('GET', '/donegate/api/canvas'), getRes, '/canvas');
       expect(handledGet).toBe(true);
       const html = getRes.result().body;
       expect(html).toContain('donegate-session-token');
       expect(html).toContain('a'.repeat(64));
 
       const deniedRes = makeMockRes();
-      await handler(makeMockReq('POST', '/donegate/api/uiboard/layout', { 'content-type': 'application/json' }, JSON.stringify({ action: 'reorder', blockIds: [] })), deniedRes, '/uiboard/layout');
+      await handler(makeMockReq('POST', '/donegate/api/deps/refresh', { 'content-type': 'application/json' }, '{}'), deniedRes, '/deps/refresh');
       expect(deniedRes.result().statusCode).toBe(403);
 
       const okRes = makeMockRes();
-      await handler(makeMockReq('POST', '/donegate/api/uiboard/layout', {
+      await handler(makeMockReq('POST', '/donegate/api/deps/refresh', {
         'content-type': 'application/json',
         'x-donegate-session-token': 'a'.repeat(64)
-      }, JSON.stringify({ action: 'add', block: { id: 'b1', type: 'hero', title: 'Test' } })), okRes, '/uiboard/layout');
+      }, '{}'), okRes, '/deps/refresh');
       expect(okRes.result().statusCode).toBe(200);
     } finally {
       rmSync(tmp, { recursive: true, force: true });

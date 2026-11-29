@@ -39,3 +39,9 @@ export {
   isEgressTargetAllowed, isPrivateNetworkAddress, startEgressAllowlistProxy, validateEgressAllowlist
 } from './egress-allowlist-proxy.mjs';
 export { gtApplyPersonalTemplate, gtListPersonalTemplates, gtSavePersonalTemplate } from './governance-templates.mjs';
+export { runUiLiveEvaluation, uleDismissBlockingModals, uleResolvePlaywrightModule, uleValidateLocalTargetUrl } from './ui-live-evaluator.mjs';
+export {
+  ANTI_AI_SLOP_RULES, UI_AESTHETICS_RUBRIC_DIMENSIONS, UI_DUAL_VIEWPORTS,
+  WCAG_AA_NORMAL_CONTRAST_RATIO, WCAG_MIN_READABLE_CONTRAST_RATIO,
+  auditHtmlAntiAiSlop, computeContrastRatio, evaluateDualViewportOverflow, evaluateUiAestheticsRubric
+} from './ui-live-evaluator/rubric-metrics.mjs';

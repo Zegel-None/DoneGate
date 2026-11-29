@@ -93,7 +93,7 @@
 - **密封契约切片与 400k 五段式派工预算（`donegate slice` / `check-node`）**：按百万窗口模型注意力黄金甜点（`1M × 40% = 400,000 Tokens`，亦支持小窗口按比例缩放）切出密封施工胶囊——0-Hop 本卡源码与测试 `160k` + 1-Hop 只读接口存根 `48k`，2-Hop 以外无关代码物理屏蔽；子智能体完工跑 `check-node --receipt` 秒级拦截越界改文件与私改接口，仅回传 500-Token 回执即可销毁子上下文。
 - **图谱变焦导航与量化评测棘轮（`donegate locate` / `zoom --skeleton`）**：结合 CBM 文件级入度阻尼加权图个性化 PageRank（PPR）、Agentless 骨架视图与统一 `--budget` 成本自报；在全仓 142 题导航基准（`node tools/cockpit-nav-eval.mjs --only grep,fts,locate --k 10`（私有仓））上，`locate` 全集 Recall@5 达 `77.5%`（较 `grep` 基线 `59.2%` 高 `+18.3` 个百分点，零词汇重叠隐藏依赖题 `64.7%` vs `grep` `5.9%`），每题平均输出 `1015.4 tok`（较 `grep` 的 `1560.4 tok` 节省 `34.9%`）。
 - **独立工具舱共享依赖池（`workflows/.deps/_shared/npm-cells/`）**：每款外部 CLI 工具（如 Storybook、Lighthouse CI、Playwright、Gitleaks）按确定性精确版本隔离安装进各自的 `npm-cells/<id>/` 独立舱室并生成跨目录 `NODE_PATH` 启动器，彻底根绝跨大版本依赖打架（如 Vite 6 vs 8）与 `npm` 互删顽疾。
-- **严格单向无环分层金字塔与全仓零复杂度超标（v1.0.0）**：`runner/` 运行时强制锁死 `L0 → L5` 六层边界，全仓含门禁与出包层展开为 `L0 → L7` 八层单向无环分层架构（`runner/shared/` → `runner/core/` → `runner/dsh/{deps,uiboard,autopilot}/` （私有仓）→ `runner/atlas/` → `runner/cockpit/` & `runner/dsh/host/` → `skill/`），全跨层严格走公共门面、全仓源码认知复杂度 100% ≤ 25；内置 Python 一等公民支持、OpenSpec 双轨探索态（`contract new --explore` / `promote`）与独占资源混合串并行挂机调度。
+- **严格单向无环分层金字塔与全仓零复杂度超标（v1.0.0）**：`runner/` 运行时强制锁死 `L0 → L5` 六层边界，全仓含门禁与出包层展开为 `L0 → L7` 八层单向无环分层架构（`runner/shared/` → `runner/core/` → `runner/dsh/{deps,autopilot}/` （私有仓）→ `runner/atlas/` → `runner/cockpit/` & `runner/dsh/host/` → `skill/`），全跨层严格走公共门面、全仓源码认知复杂度 100% ≤ 25；内置 Python 一等公民支持、OpenSpec 双轨探索态（`contract new --explore` / `promote`）与独占资源混合串并行挂机调度。
 - **双层子智能体人机隔离锁（`runner/dsh/host/subagent-isolation.mjs`）**：前端在 `conversation.composer` 注册只读隔离槽位、后端宿主拦截人类直发 `subagents.prompt` RPC，同时 100% 保留主控 Super Agent `send_message` 续调与人类紧急停止按钮，防止手工插话绕过契约门禁。
 - **普适六形态工坊与漏网免疫闭环（`donegate-forge/` + `skill/check-escapes.mjs`）**：支持将任意开源工具按 `skill/17-适配器协议.md` 接入 33 个真实适配器链路（含 `oxlint`、`shellcheck`、`depcruise` 等默认治理流门禁）；一旦出现「门禁全绿仍漏过 Bug」，通过 `node skill/check-escapes.mjs --report-template` 一键生成脱敏 Issue，修成新门禁让所有人永久免疫。
 
@@ -105,7 +105,7 @@
 | `install-dsh-web.cmd` | Windows 双击一键安装与环境自动补齐脚本 |
 | `donegate/` · `donegate-judge/` · `donegate-forge/` | 三套核心技能：写方立约施工、双盲独立冷酷裁判、外部开源工具扩展工坊 |
 | `runner/shared/` · `runner/core/` | L0 零依赖共享原语底座 + L1 纯无头防篡改判定核（12 令、密封切片、影响雷达与 CBM 图谱桥） |
-| `runner/atlas/` · `runner/dsh/{deps,uiboard,autopilot,host}/` （私有仓）| 无限画布工作台（项目看板 / 工作流 / UI 看板）、四域解耦 DSH Web 插件与 Git Worktree 过夜挂机引擎 |
+| `runner/atlas/` · `runner/dsh/{deps,autopilot,host}/` （私有仓）| 无限画布工作台（项目看板 / 工作流 / 扩展工坊）、三域解耦 DSH Web 插件与 Git Worktree 过夜挂机引擎 |
 | `runner/donegate.mjs` · `runner/cockpit/` | L5 CLI 组合根、三级变焦驾驶舱与零依赖 MCP 服务（`brief` / `locate` / `zoom` / `impact` / `lint-edit` / `slice` / `mcp` / `flow`） |
 | `workflows/` · `bricks/` · `skill/adapters/` | 预置工作流清单、工具能力台账与 33 个外部确定性工具适配器 |
 

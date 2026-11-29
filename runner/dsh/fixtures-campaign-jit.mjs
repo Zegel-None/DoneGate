@@ -12,9 +12,7 @@ import {
   assignComponentWorkflow, mutateComponentWorkflowJit, promoteComponentJitToMacro
 } from './autopilot/workflow-jit.mjs';
 import { executeProjectCampaignAutopilot } from './autopilot/campaign-autopilot.mjs';
-import { AESTHETIC_GROUPS, AESTHETIC_PROPOSALS, buildInjectedUiBridgeScript } from './contract.mjs';
-import { auditHtmlAntiAiSlop } from './uiboard/ui-aesthetics.mjs';
-import { detectProjectUiEntry, renderPrototypeHtml } from './uiboard/ui-board-engine.mjs';
+import { UI_DUAL_VIEWPORTS, auditHtmlAntiAiSlop, evaluateDualViewportOverflow } from './contract.mjs';
 import { createDoneGateWebRouteHandler } from './host/host-routes.mjs';
 
 function verifyJitMacroLifecycle() {
@@ -218,98 +216,11 @@ async function verifyProjectCampaignTopology(tmp, { uiNode, apiNode }) {
   assert.ok(readFileSync(join(tmp, 'src/ui/view.mjs'), 'utf8').includes('v2-ok'));
 }
 
-function verifyAestheticProposalsAndPuck(tmp) {
-  assert.equal(AESTHETIC_GROUPS.length, 4);
-  assert.equal(AESTHETIC_PROPOSALS.length, 12);
-  for (const id of ['swiss-minimal', 'bento-craft', 'industrial-dark', 'neo-brutal', 'enterprise-dense']) {
-    assert.ok(AESTHETIC_PROPOSALS.some((p) => p.id === id), `必须保留兼容方案 ${id}`);
-  }
-  for (const p of AESTHETIC_PROPOSALS) {
-    assert.ok(AESTHETIC_GROUPS.includes(p.group), `方案 ${p.id} 分组必须合法`);
-    const proto = renderPrototypeHtml(tmp, { proposalId: p.id });
-    assert.equal(auditHtmlAntiAiSlop(proto.html).pass, true, `方案 ${p.id} 不得含紫粉渐变或 Emoji 按钮`);
-    assert.ok(proto.html.includes('html, body { min-height: 100%; margin: 0;'));
-  }
-  assert.equal(detectProjectUiEntry(tmp).puckInstalled, false);
-  const puckPkg = join(tmp, 'workflows', '.deps', '_shared', 'npm', 'node_modules', '@puckeditor', 'core', 'package.json');
-  mkdirSync(join(puckPkg, '..'), { recursive: true });
-  writeFileSync(puckPkg, '{"name":"@puckeditor/core"}\n', 'utf8');
-  assert.equal(detectProjectUiEntry(tmp).puckInstalled, true);
-}
-
-function createMockUiBridgeEnv() {
-  const docListeners = {};
-  const winListeners = {};
-  const posted = [];
-  const appended = [];
-  const btnAttrs = Object.assign(Object.create(null), {
-    'data-dg-action': 'act-save',
-    'data-dg-wiring': 'mock',
-    'data-dg-source': 'src/App.tsx:42:3'
-  });
-  const btnEl = {
-    tagName: 'BUTTON', id: 'save-btn', innerText: '保存单据', outerHTML: '<button id="save-btn">保存单据</button>',
-    getAttribute: (k) => btnAttrs[k] ?? null,
-    closest: () => btnEl,
-    getBoundingClientRect: () => ({ left: 20, top: 40, bottom: 72, width: 96, height: 32 })
-  };
-  const addListener = (bucket, ev, fn) => {
-    if (!bucket[ev]) bucket[ev] = [];
-    bucket[ev].push(fn);
-  };
-  const winObj = {
-    location: { pathname: '/' }, innerWidth: 1024,
-    parent: { postMessage: (msg) => posted.push(msg) },
-    addEventListener: (ev, fn) => addListener(winListeners, ev, fn)
-  };
-  const docObj = {
-    body: { appendChild: (el) => appended.push(el) },
-    documentElement: { style: { setProperty() {} } },
-    createElement: () => ({ style: {}, setAttribute() {}, getAttribute: () => '1' }),
-    addEventListener: (ev, fn) => addListener(docListeners, ev, fn)
-  };
-  vm.runInNewContext(buildInjectedUiBridgeScript(), { window: winObj, document: docObj, Date, Math, Object, String, Number });
-  return { docListeners, winListeners, posted, appended, btnEl };
-}
-
-function makeMockBridgeEvent(btnEl, extra = {}) {
-  const ev = { target: btnEl, altKey: false, button: 0, prevented: false, stopped: false, ...extra };
-  ev.preventDefault = () => { ev.prevented = true; };
-  ev.stopPropagation = () => { ev.stopped = true; };
-  ev.stopImmediatePropagation = () => { ev.stopped = true; };
-  return ev;
-}
-
-function dispatchMockListeners(listenersMap, evName, evObj) {
-  for (const fn of (listenersMap[evName] || [])) fn(evObj);
-}
-
-function verifyUiBridgeAltPick() {
-  const { docListeners, winListeners, posted, appended, btnEl } = createMockUiBridgeEnv();
-  const normalClick = makeMockBridgeEvent(btnEl, { altKey: false });
-  dispatchMockListeners(docListeners, 'click', normalClick);
-  assert.equal(normalClick.prevented, false, '普通点击严禁被 preventDefault 拦截');
-  assert.equal(posted.filter((m) => m.type === 'dg-ui:element-selected').length, 0);
-  assert.equal(posted.filter((m) => m.type === 'dg-ui:test-action-triggered').length, 1);
-
-  dispatchMockListeners(docListeners, 'pointermove', makeMockBridgeEvent(btnEl, { altKey: true }));
-  assert.equal(appended[0].style.display, 'block', 'Alt 悬停时必须显示蓝色虚线 hoverBox');
-  dispatchMockListeners(winListeners, 'keyup', { key: 'Alt', altKey: false });
-  assert.equal(appended[0].style.display, 'none', '松开 Alt 时必须立即隐藏 hoverBox');
-
-  const altDown = makeMockBridgeEvent(btnEl, { altKey: true, button: 0 });
-  const altUp = makeMockBridgeEvent(btnEl, { altKey: false, button: 0 });
-  const altFollowClick = makeMockBridgeEvent(btnEl, { altKey: false, button: 0 });
-  dispatchMockListeners(docListeners, 'pointerdown', altDown);
-  dispatchMockListeners(docListeners, 'pointerup', altUp);
-  dispatchMockListeners(docListeners, 'click', altFollowClick);
-  assert.equal(altDown.prevented && altUp.prevented && altFollowClick.prevented, true, 'Alt 拾取必须拦截按下与释放余波');
-  const selMsgs = posted.filter((m) => m.type === 'dg-ui:element-selected');
-  assert.equal(selMsgs.length, 1, '一次 Alt+单击必须且只能发送 1 次选中胶囊');
-  assert.equal(selMsgs[0].payload.sourceFile, 'src/App.tsx');
-  assert.equal(selMsgs[0].payload.sourceLine, 42);
-  assert.equal(selMsgs[0].payload.uiOwner, 'runner/atlas/wb-uiboard.mjs');
-  assert.equal(selMsgs[0].payload.sliceCmd, 'node runner/donegate.mjs slice atlas-workbench --focus runner/atlas/wb-uiboard.mjs');
+function verifyLiveRubricPrimitives() {
+  assert.equal(auditHtmlAntiAiSlop('<div style="background:linear-gradient(90deg,#8b5cf6,#ec4899)"><button>🚀</button></div>').pass, false);
+  assert.equal(auditHtmlAntiAiSlop('<main style="background:var(--surface)"><button>提交</button></main>').pass, true);
+  assert.equal(UI_DUAL_VIEWPORTS.desktop.width, 1280);
+  assert.equal(evaluateDualViewportOverflow({ desktop: { viewportWidth: 1280, scrollWidth: 1280 }, mobile: { viewportWidth: 390, scrollWidth: 460 } }).hasOverflow, true);
 }
 
 async function invokeFixtureWebRoute(tmp, method, subPath, bodyObj, routeOpts = {}) {
@@ -373,8 +284,7 @@ async function verifyGitHubStarAndProjectImport(tmp) {
 }
 
 async function verifyStarImportAestheticsAndUiBridge(tmp) {
-  verifyAestheticProposalsAndPuck(tmp);
-  verifyUiBridgeAltPick();
+  verifyLiveRubricPrimitives();
   await verifyGitHubStarAndProjectImport(tmp);
 }
 

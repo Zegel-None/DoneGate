@@ -45,7 +45,6 @@ node runner/donegate.mjs mcp                         # Zero-dependency stdio MCP
 | `runner/shared/` | **L0** Zero-dependency shared primitives (workbench state, subagent env sanitizer, browser launcher) |
 | `runner/core/` | **L1** Headless tamper-evident verdict kernel (12 commands, hermetic slicing, impact radar, CBM bridge) |
 | `runner/dsh/deps/` | **L1** Cross-workflow shared dependency pool (`npm-cells/`) & Windows-first path guards |
-| `runner/dsh/uiboard/` | **L2** Visual UI Board, aesthetic presets & live browser evaluator |
 | `runner/dsh/autopilot/` | **L3** Declarative governance compiler, JIT composer & hybrid Worktree/host autopilot engine |
 | `runner/atlas/` | **L4** Infinite-canvas project scanner, Louvain hierarchy & single-file HTML dashboard renderer |
 | `runner/cockpit/` · `runner/donegate.mjs` | **L5** CLI composition root, 3-level Zoom Cockpit & stdio MCP server |

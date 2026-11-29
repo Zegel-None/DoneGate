@@ -28,9 +28,6 @@ async function fetchDoneGateApi(primaryUrl, fallbackUrl, init) {
 function uiShResolveToolbarMeta() {
   const isWS = state.page === 'workshop';
   const runLabel = isWS ? '▶ 运行检查流' : '▶ 全面体检项目';
-  if (state.leftTab === 'uiboard') {
-    return { mode: 'uiboard', runLabel, refreshShort: '刷新界面预览', refreshFull: '↻ 刷新界面预览', refreshTip: '刷新当前项目的实时界面预览与 UI 增强套件状态' };
-  }
   if (!isWS) {
     return { mode: 'sandbox', runLabel, refreshShort: '重扫项目代码', refreshFull: '↻ 重扫项目代码', refreshTip: '重新扫描当前工作区项目的文件结构、模块连线与验收状态' };
   }
@@ -74,7 +71,7 @@ function uiShSyncToolbarContext() {
   if (typeof uiShRenderCheckFailBanner === 'function') uiShRenderCheckFailBanner();
 }
 
-function applySyncedDepReports(reports, sharedPool, uiboardTc) {
+function applySyncedDepReports(reports, sharedPool) {
   if (!state.packDepReports) state.packDepReports = {};
   if (sharedPool && typeof sharedPool === 'object') state.sharedPool = sharedPool;
   if (reports && typeof reports === 'object') {
@@ -92,7 +89,6 @@ function applySyncedDepReports(reports, sharedPool, uiboardTc) {
       }
     });
   }
-  if (uiboardTc && typeof applyUiBoardToolchainSnapshot === 'function') applyUiBoardToolchainSnapshot(uiboardTc);
 }
 
 function applyThemeClasses(theme) {
@@ -107,7 +103,6 @@ function toggleTheme() {
   try { localStorage.setItem('dg_v5_theme', state.theme); } catch (err) { void err; }
   renderHeader();
   renderWires();
-  if (state.leftTab === 'uiboard' && typeof renderUiBoardStageDom === 'function') renderUiBoardStageDom(false);
 }
 
 function hydrateWorkbenchFromAtlas(atlasData, preservePositions) {
@@ -121,7 +116,7 @@ function hydrateWorkbenchFromAtlas(atlasData, preservePositions) {
   if (typeof state.autopilotActive !== 'boolean') state.autopilotActive = false;
   if (!(state.collapsedWfGroups instanceof Set)) state.collapsedWfGroups = new Set();
   if (!(state.collapsedNodeCats instanceof Set)) state.collapsedNodeCats = new Set();
-  applySyncedDepReports(wb.packDepReports, wb.sharedPool, wb.uiboardToolchain);
+  applySyncedDepReports(wb.packDepReports, wb.sharedPool);
 
   if (Array.isArray(wb.registeredTemplates)) {
     wb.registeredTemplates.forEach((tpl) => {
@@ -207,11 +202,10 @@ function connectDoneGateLiveEvents() {
           if (msg.pack.group && !WORKFLOW_GROUPS.includes(msg.pack.group)) WORKFLOW_GROUPS.push(msg.pack.group);
           renderLeftDrawer();
         } else if (msg.type === 'workflow_deps_updated') {
-          if (msg.reports || msg.report || msg.sharedPool || msg.uiboardToolchain) {
+          if (msg.reports || msg.report || msg.sharedPool) {
             const repMap = { ...(msg.reports || {}), ...(msg.packId && msg.report ? { [msg.packId]: msg.report } : {}) };
-            applySyncedDepReports(repMap, msg.sharedPool, msg.uiboardToolchain);
+            applySyncedDepReports(repMap, msg.sharedPool);
             renderAll();
-            if (state.leftTab === 'uiboard' && typeof renderUiBoardStageDom === 'function') renderUiBoardStageDom(false);
           } else {
             syncAllWorkflowDepsFromBackend(state.activePackId, true);
           }
@@ -375,7 +369,7 @@ async function syncAllWorkflowDepsFromBackend(focusPackId, silent, forceReconcil
     const j = await r.json();
     if (r.ok && j && (j.reports || j.report)) {
       const repMap = j.reports || { [j.report.packId]: j.report };
-      applySyncedDepReports(repMap, j.sharedPool, j.uiboardToolchain);
+      applySyncedDepReports(repMap, j.sharedPool);
       renderHeader(); renderLeftDrawer(); renderCanvas();
       if (!silent && focusPackId && state.packDepReports[focusPackId]) {
         const rep = state.packDepReports[focusPackId];
@@ -599,7 +593,6 @@ function startWorkflowDepsPoll(packId, onlyNodeId) {
   const timer = setInterval(async () => {
     attempts += 1;
     const reports = await syncAllWorkflowDepsFromBackend(packId, true, true);
-    if (packId === 'uiboard' && typeof syncUiBoardBackendStatus === 'function') await syncUiBoardBackendStatus(false);
     const rep = reports && reports[packId];
     const nodeReady = Boolean(onlyNodeId && rep && Array.isArray(rep.missing) && !rep.missing.some((m) => (Array.isArray(m.nodeIds) && m.nodeIds.includes(onlyNodeId)) || m.nodeId === onlyNodeId));
     if ((rep && rep.ready) || nodeReady || attempts >= 24) {
@@ -704,7 +697,7 @@ async function uiShRescanProjectAtlas(silentToast) {
   ATLAS = data.atlas; liveServerConnected = true;
   const syncBadge = document.getElementById('atlas-ov-sync');
   if (syncBadge) syncBadge.textContent = '实时同步已连接';
-  applySyncedDepReports(data.packDepReports, data.sharedPool, data.uiboardToolchain);
+  applySyncedDepReports(data.packDepReports, data.sharedPool);
   hydrateWorkbenchFromAtlas(ATLAS, true);
   await syncAllWorkflowDepsFromBackend(state.activePackId, true, true);
   await syncAutopilotMorningBrief();
@@ -724,24 +717,11 @@ async function refreshBackendData() {
   const isOverviewOpen = Boolean(ovModal && !ovModal.classList.contains('hidden'));
   try {
     if (!/^https?:$/i.test(location.protocol)) {
-      if (meta.mode === 'uiboard' && !isOverviewOpen) {
-        if (typeof reloadUiBoardIframe === 'function') reloadUiBoardIframe(true);
-        showToast('✓ 已刷新实时界面预览与 UI 增强套件状态');
-      } else if (meta.mode === 'workshop' && !isOverviewOpen) {
+      if (meta.mode === 'workshop' && !isOverviewOpen) {
         await syncAllWorkflowDepsFromBackend(state.activePackId, false, false);
       } else {
         showToast('当前为离线快照；运行 node runner/donegate.mjs status --open 开启实时服务');
       }
-      return;
-    }
-    if (meta.mode === 'uiboard' && !isOverviewOpen) {
-      await syncAllWorkflowDepsFromBackend('uiboard', true, true);
-      if (typeof syncUiBoardBackendStatus === 'function') await syncUiBoardBackendStatus(true);
-      await syncAutopilotMorningBrief();
-      if (typeof renderUiBoardStageDom === 'function') renderUiBoardStageDom(true);
-      renderAll();
-      const uibTc = typeof uiBoardState !== 'undefined' && uiBoardState.toolchain;
-      showToast('✓ 已刷新实时界面预览与 UI 增强套件状态' + (uibTc && uibTc.readyCount > 0 ? ('（' + uibTc.badgeLabel + '）') : ''));
       return;
     }
     if (meta.mode === 'workshop' && !isOverviewOpen) {
@@ -842,7 +822,6 @@ function uiShRebindRunCheckButton() {
     lastAutoDepSyncTs = Date.now();
     syncAllWorkflowDepsFromBackend(state.activePackId, true, true);
     syncAutopilotMorningBrief();
-    if (state.leftTab === 'uiboard' && typeof syncUiBoardBackendStatus === 'function') syncUiBoardBackendStatus(false);
   };
   window.addEventListener('focus', triggerFocusAutoSync);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) triggerFocusAutoSync(); });
@@ -854,7 +833,6 @@ function uiShRebindRunCheckButton() {
         if (syncBadge) syncBadge.textContent = '实时同步已连接';
       }
       syncAllWorkflowDepsFromBackend(state.activePackId, true, true);
-      if (typeof syncUiBoardBackendStatus === 'function') syncUiBoardBackendStatus(false);
       syncAutopilotMorningBrief();
       connectDoneGateLiveEvents();
     }).catch(() => { syncAllWorkflowDepsFromBackend(state.activePackId, true, false); });
