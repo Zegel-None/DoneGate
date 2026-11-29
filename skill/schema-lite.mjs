@@ -120,7 +120,7 @@ export function validateContractSchema(doc, opts = {}) {
     : ['id', 'kind', 'expect'];
   const seenObIds = new Set();
   if (Array.isArray(doc.obligations)) {
-    doc.obligations.forEach((o, i) => validateSingleObligation(o, `/obligations/${i}`, full, obReq, seenObIds, pushErr));
+    doc.obligations.forEach((o, i) => { validateSingleObligation(o, `/obligations/${i}`, full, obReq, seenObIds, pushErr); });
   }
   return errs;
 }

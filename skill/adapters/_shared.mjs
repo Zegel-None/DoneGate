@@ -247,6 +247,7 @@ function adpShCreateBinRunner(resolved, rootDir, customEnv, timeoutMs) {
       cwd: opts.cwd || rootDir,
       env: opts.env ? { ...customEnv, ...opts.env } : customEnv,
       encoding: 'utf8',
+      maxBuffer: opts.maxBuffer || 64 * 1024 * 1024,
       timeout: opts.timeout || timeoutMs,
       windowsHide: true
     };
@@ -296,7 +297,7 @@ function adpShReadGitAnchor(rootDir, dryRun) {
   let anchor = { head: null, worktreeHash: null, isDirty: false };
   let headCommitSec = 0;
   if (dryRun) return { anchor, headCommitSec };
-  const git = (a) => spawnSync('git', ['-C', rootDir, ...a], { encoding: 'utf8' });
+  const git = (a) => spawnSync('git', ['-C', rootDir, ...a], { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
   const st = git(['status', '--porcelain']);
   if (st.status !== 0 || st.stdout.trim() !== '') fail(3, '脏树或非 git 仓库拒收退 3');
   const h = git(['rev-parse', 'HEAD']);

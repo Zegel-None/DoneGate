@@ -30,8 +30,7 @@ function spawnNdjsonMcp(root) {
   const waiters = [];
   child.stdout.on('data', (chunk) => {
     buf += chunk.toString('utf8');
-    let nl;
-    while ((nl = buf.indexOf('\n')) !== -1) {
+    for (let nl = buf.indexOf('\n'); nl !== -1; nl = buf.indexOf('\n')) {
       const line = buf.slice(0, nl).trim();
       buf = buf.slice(nl + 1);
       if (!line) continue;

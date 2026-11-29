@@ -1,0 +1,63 @@
+[default.extend-identifiers]
+nd = "nd"
+Nd = "Nd"
+ot = "ot"
+ba = "ba"
+se = "se"
+te = "te"
+fo = "fo"
+ACI = "ACI"
+aci = "aci"
+BSE = "BSE"
+bse = "bse"
+FPR = "FPR"
+Fpr = "Fpr"
+LOD = "LOD"
+Lod = "Lod"
+lod = "lod"
+anc = "anc"
+cll = "cll"
+dbe = "dbe"
+ede = "ede"
+fre = "fre"
+xdescribe = "xdescribe"
+
+[default.extend-words]
+ACI = "ACI"
+aci = "aci"
+BSE = "BSE"
+bse = "bse"
+FPR = "FPR"
+Fpr = "Fpr"
+LOD = "LOD"
+Lod = "Lod"
+lod = "lod"
+Magentic = "Magentic"
+Nd = "Nd"
+UNPARSEABLE = "UNPARSEABLE"
+unparseable = "unparseable"
+advices = "advices"
+anc = "anc"
+ba = "ba"
+cll = "cll"
+dbe = "dbe"
+ede = "ede"
+fre = "fre"
+ment = "ment"
+overblocking = "overblocking"
+xdescribe = "xdescribe"
+
+[files]
+extend-exclude = [
+  "*.jsonl",
+  "*.lock",
+  "package-lock.json",
+  ".donegate/",
+  "workflows/.deps/",
+  "tests/adapters/typos/verify.mjs",
+  "参考/",
+  "归档/",
+  "证据/",
+  "设计/",
+  "decisions/"
+]

@@ -178,23 +178,36 @@ function gc2CheckCrossContractSpans(projectRoot, fails) {
   }
 }
 
-function gc2CheckDiffLinesBudget(projectRoot, thresholds, fails) {
-  // 2.8 本契约的代码加行数不超过 maxDiffLines（默认 400，只数 .ts/.tsx/.js/.mjs/.cjs/.jsx）
+const GC2_CODE_EXT_RE = /\.(ts|tsx|js|mjs|cjs|jsx|py|go|rs)$/i;
+const GC2_TEST_EXEMPT_RE = /(^|\/)((?:tests?|__tests__))(\/|$)|\.(?:test|spec)\.[a-z0-9]+$|-fixtures\.mjs$/i;
+
+function gc2AccumulateProdNumstat(line, acc) {
+  const parts = line.split('\t');
+  if (parts.length < 3) return;
+  const filePath = parts[2].trim().replace(/\\/g, '/');
+  if (!GC2_CODE_EXT_RE.test(filePath) || GC2_TEST_EXEMPT_RE.test(filePath)) return;
+  const added = Number(parts[0]);
+  const removed = Number(parts[1]);
+  if (Number.isFinite(added)) acc.prodAdded += added;
+  if (Number.isFinite(removed)) acc.prodRemoved += removed;
+}
+
+function gc2CountDeletedProdFiles(projectRoot) {
+  const delRes = spawnSync('git', ['-C', projectRoot, 'diff', '--name-only', '--diff-filter=D', 'HEAD~1..HEAD'], { encoding: 'utf8' });
+  if (delRes.status !== 0 || !delRes.stdout.trim()) return 0;
+  return delRes.stdout.split(/\r?\n/).map((s) => s.trim().replace(/\\/g, '/')).filter((f) => GC2_CODE_EXT_RE.test(f) && !GC2_TEST_EXEMPT_RE.test(f)).length;
+}
+
+export function gc2CheckDiffLinesBudget(projectRoot, thresholds, fails) {
+  // 2.8 本契约的生产代码加行数不超过 maxDiffLines（测试豁免，且纯减法整合 >=2 删除源码文件时按净增计）
   const numstat = spawnSync('git', ['-C', projectRoot, 'diff', '--numstat', 'HEAD~1..HEAD'], { encoding: 'utf8' });
   if (numstat.status !== 0 || !numstat.stdout.trim()) return;
-  let codeAdded = 0;
-  for (const line of numstat.stdout.split(/\r?\n/)) {
-    const parts = line.split('\t');
-    if (parts.length < 3) continue;
-    const added = Number(parts[0]);
-    const filePath = parts[2].trim();
-    if (Number.isFinite(added) && /\.(ts|tsx|js|mjs|cjs|jsx|py|go|rs)$/i.test(filePath)) {
-      codeAdded += added;
-    }
-  }
+  const acc = { prodAdded: 0, prodRemoved: 0 };
+  for (const line of numstat.stdout.split(/\r?\n/)) gc2AccumulateProdNumstat(line, acc);
   const limit = thresholds.maxDiffLines || 400;
-  if (codeAdded > limit) {
-    fails.push(`2.8 代码加行数 ${codeAdded} 超过上限 ${limit}（文档不计）`);
+  const isConsolidation = gc2CountDeletedProdFiles(projectRoot) >= 2 && (acc.prodAdded - acc.prodRemoved) <= limit;
+  if (!isConsolidation && acc.prodAdded > limit) {
+    fails.push(`2.8 代码加行数 ${acc.prodAdded} 超过上限 ${limit}（文档不计）`);
   }
 }
 

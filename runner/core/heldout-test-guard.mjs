@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { sha256, sha256Short } from '../../skill/hash.mjs';
 import { readJsonStrict } from '../../skill/io.mjs';
 import { readAndVerifyChain } from './chain.mjs';
-import { fileBelongsToScopes } from './context-router.mjs';
+import { fileBelongsToScopes } from './project-loader.mjs';
 import { buildSanitizedEnv } from './isolation.mjs';
 import { maskCommentsAndStrings } from './js-mask-lexer.mjs';
 import { loadContracts, loadThresholds } from './project-loader.mjs';

@@ -98,7 +98,7 @@ function pfsValidateL2Subflow(sub, idx, fnId, l1Title, seenSubIds, seenSubTitles
   }
   const ancestorTitles = new Set([l1Title, subTitle].filter(Boolean));
   const seenStepTitles = new Set();
-  steps.forEach((st, sIdx) => pfsValidateL3Step(st, sIdx, subId, ancestorTitles, stepIds, seenStepTitles, issues));
+  steps.forEach((st, sIdx) => { pfsValidateL3Step(st, sIdx, subId, ancestorTitles, stepIds, seenStepTitles, issues); });
 }
 
 function pfsBuildL1Graph(functions, fnIds) {
@@ -152,7 +152,7 @@ function pfsAuditSingleL1Function(fn, fnIds, seenL1Titles, seenSubIds, issues) {
   }
   const seenSubTitles = new Set();
   const subflows = Array.isArray(fn?.subflows) ? fn.subflows : [];
-  subflows.forEach((sub, idx) => pfsValidateL2Subflow(sub, idx, fnId, l1Title, seenSubIds, seenSubTitles, issues));
+  subflows.forEach((sub, idx) => { pfsValidateL2Subflow(sub, idx, fnId, l1Title, seenSubIds, seenSubTitles, issues); });
 }
 
 export function validateProductFlowGraph(functions = []) {

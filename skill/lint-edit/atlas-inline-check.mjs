@@ -23,8 +23,7 @@ function aicCompileVmSnippet(code, filename, lineOffset, label, rel, fails) {
 
 function aicCheckStringRawBlock(rel, raw, fails) {
   const re = /String\.raw`([\s\S]*?)`;/g;
-  let m;
-  while ((m = re.exec(raw)) !== null) {
+  for (const m of raw.matchAll(re)) {
     const lineOffset = raw.slice(0, m.index).split(/\r?\n/).length - 1;
     aicCompileVmSnippet(m[1], `${rel}#inline-client`, lineOffset, '内联浏览器脚本 JS 语法错误', rel, fails);
   }
@@ -54,8 +53,7 @@ function aicCheckJsonLinesArrays(rel, raw, fails) {
   const arrRe = /const\s+(WB_[A-Z0-9_]+(?:_LINES|_PART\d+))\s*=\s*\[\r?\n([\s\S]*?)\r?\n\];/g;
   const chunks = [];
   let firstOffset = 0;
-  let m;
-  while ((m = arrRe.exec(raw)) !== null) {
+  for (const m of raw.matchAll(arrRe)) {
     const blockOffset = raw.slice(0, m.index).split(/\r?\n/).length;
     if (chunks.length === 0) firstOffset = blockOffset;
     if (!aicDecodeJsonBodyLines(rel, m[2], blockOffset, chunks, fails)) return;
@@ -72,8 +70,7 @@ function aicParseSubpackFiles(contractSrc) {
 function aicCheckRenderConcatOrder(renderSrc, subpackFiles, fails) {
   const entryRe = /path:\s*'(runner\/atlas\/[^']+\.mjs)'/g;
   let lastImportIdx = -1;
-  let m;
-  while ((m = entryRe.exec(renderSrc)) !== null) {
+  for (const m of renderSrc.matchAll(entryRe)) {
     const relPath = m[1];
     const shortImport = `./${relPath.slice('runner/atlas/'.length)}`;
     const impIdx = renderSrc.indexOf(shortImport);

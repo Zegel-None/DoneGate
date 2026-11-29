@@ -5,44 +5,15 @@ import { readJsonStrict, readMaybe } from '../../skill/io.mjs';
 import { buildNodeInterfaceStub, maskCommentsAndStrings } from './ast-stub.mjs';
 import { extractPythonImportTargets } from './python-imports.mjs';
 import { computeProjectStatus, loadContracts, loadThresholds } from './gates.mjs';
-import { DEFAULT_SUBAGENT_BUDGET } from './project-loader.mjs';
+import { DEFAULT_SUBAGENT_BUDGET, SHARED_GOVERNANCE_GLOBS, companionDirForFileScope, fileBelongsToScopes, isSharedGovernanceFile } from './project-loader.mjs';
 import { collectCodeFilesForCoverage } from './graph-edges.mjs';
 import { sortNodesByTarjanCondensation } from './tarjan-scc.mjs';
 import { V41_FLASH_PROFILE_ID, enrichSubagentBudgetForProfile, lookupHarnessProfileConfig, resolveModelReasoningEffort } from './context-router/v41-flash-profile.mjs';
 
-export { V41_FLASH_PROFILE_ID, resolveModelReasoningEffort };
-
-export const SHARED_GOVERNANCE_GLOBS = [
-  'workflows/', 'AGENTS.md', 'HANDOFF.md', 'README.md', 'CONSTRAINTS.md', 'INTENT.md',
-  'VERSION', 'thresholds.json', 'install-dsh-web.cmd', '.githooks/',
-  'adapters.registry.json', 'ledger.json', 'batches.jsonl', 'escapes.jsonl',
-  'donegate/', 'donegate-forge/', 'donegate-judge/', 'bricks/', 'docs/', 'attestations/'
-];
+export { SHARED_GOVERNANCE_GLOBS, V41_FLASH_PROFILE_ID, companionDirForFileScope, fileBelongsToScopes, isSharedGovernanceFile, resolveModelReasoningEffort };
 
 const normalizeScopePrefix = (s) => String(s || '').replace(/\\/g, '/').replace(/^\.\//, '');
 const CTX_RTR_IMPORT_RE = /(?:import\s+(?:[^\n;]*?\s+from\s+)?|export\s+(?:\*|\{[^}]*\})\s+from\s+|import\s*\(|require\s*\()\s*['"]([^'"]+)['"]/g;
-
-export function companionDirForFileScope(normScope) {
-  if (!normScope || normScope.endsWith('/')) return '';
-  const stripped = normScope.replace(/\.(?:mjs|cjs|js|ts|tsx|jsx|py|go|rs)$/i, '');
-  return stripped !== normScope ? `${stripped}/` : '';
-}
-
-export function fileBelongsToScopes(relFile, scopes = []) {
-  const rf = normalizeScopePrefix(relFile);
-  return (Array.isArray(scopes) ? scopes : []).some((s) => {
-    const ns = normalizeScopePrefix(s);
-    if (!ns) return false;
-    if (ns.endsWith('/')) return rf.startsWith(ns);
-    if (rf === ns || rf.startsWith(ns + '/')) return true;
-    const compDir = companionDirForFileScope(ns);
-    return Boolean(compDir && rf.startsWith(compDir));
-  });
-}
-
-export function isSharedGovernanceFile(relFile) {
-  return fileBelongsToScopes(relFile, SHARED_GOVERNANCE_GLOBS);
-}
 
 function ctxRtrMatchesNodeFile(pat, files) {
   const cleanDir = pat.replace(/\/+$/, '');

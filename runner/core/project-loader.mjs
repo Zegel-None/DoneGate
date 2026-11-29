@@ -212,3 +212,34 @@ export function checkHumanOutcome(run) {
   if (run.end && (run.end.result === 'fail' || run.end.result === 'failure')) return '未通过';
   return '无法判断';
 }
+
+export const SHARED_GOVERNANCE_GLOBS = [
+  'workflows/', 'AGENTS.md', 'HANDOFF.md', 'README.md', 'CONSTRAINTS.md', 'INTENT.md',
+  'VERSION', 'thresholds.json', 'install-dsh-web.cmd', '.githooks/',
+  'adapters.registry.json', 'ledger.json', 'batches.jsonl', 'escapes.jsonl',
+  'donegate/', 'donegate-forge/', 'donegate-judge/', 'bricks/', 'docs/', 'attestations/'
+];
+
+const plNormalizeScopePrefix = (s) => String(s || '').replace(/\\/g, '/').replace(/^\.\//, '');
+
+export function companionDirForFileScope(normScope) {
+  if (!normScope || normScope.endsWith('/')) return '';
+  const stripped = normScope.replace(/\.(?:mjs|cjs|js|ts|tsx|jsx|py|go|rs)$/i, '');
+  return stripped !== normScope ? `${stripped}/` : '';
+}
+
+export function fileBelongsToScopes(relFile, scopes = []) {
+  const rf = plNormalizeScopePrefix(relFile);
+  return (Array.isArray(scopes) ? scopes : []).some((s) => {
+    const ns = plNormalizeScopePrefix(s);
+    if (!ns) return false;
+    if (ns.endsWith('/')) return rf.startsWith(ns);
+    if (rf === ns || rf.startsWith(ns + '/')) return true;
+    const compDir = companionDirForFileScope(ns);
+    return Boolean(compDir && rf.startsWith(compDir));
+  });
+}
+
+export function isSharedGovernanceFile(relFile) {
+  return fileBelongsToScopes(relFile, SHARED_GOVERNANCE_GLOBS);
+}

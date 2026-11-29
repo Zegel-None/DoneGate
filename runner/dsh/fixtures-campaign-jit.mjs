@@ -5,7 +5,6 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import vm from 'node:vm';
 import { executeDeterministicWorkflowRun } from './autopilot/workflow-runner.mjs';
 import { inspectWorkflowDeps, provisionWorkflowDeps } from './deps/workflow-deps.mjs';
 import {

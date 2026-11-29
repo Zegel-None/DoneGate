@@ -1,5 +1,5 @@
 // 全栈功能与入口零配置盘点器：JS/TS 页面路由与 CLI + Python FastAPI/Flask/CLI + 技能目录（<= 300 行聚焦子模块）
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import { dirname, extname, join, relative } from 'node:path';
 import { readJsonStrict, readMaybe } from '../../skill/io.mjs';
 import { extractHumanTitleFromSource, translateSlugToChinese } from './humanize.mjs';
