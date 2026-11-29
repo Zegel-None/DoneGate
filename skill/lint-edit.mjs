@@ -23,6 +23,7 @@ import { auditAtlasInlineAndSubpack } from './lint-edit/atlas-inline-check.mjs';
 const JS_LIKE_RE = /\.(mjs|cjs|js|ts|tsx|jsx)$/i;
 const DEFAULT_CORE_LINE_CAP = 350, ADAPTER_LINE_CAP = 90;
 const TEST_OR_FIXTURE_RE = /(^|\/)(tests?|__tests__)(\/|$)|\.(test|spec)\.[a-z0-9]+$|-fixtures\.mjs$/i;
+const LOCKFILE_RE = /(^|\/)(?:package-lock\.json|npm-shrinkwrap\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb?|Cargo\.lock|poetry\.lock|uv\.lock|Pipfile\.lock|composer\.lock|Gemfile\.lock|go\.sum)$/i;
 const SELF_META_EXEMPT_RE = /(^|\/)(skill\/lint-edit\.mjs|skill\/check-commit-hygiene\.mjs|skill\/check-ai-habits\.mjs|skill\/check-escapes\.mjs|skill\/check-module-integrity\.mjs)$/i;
 const ALLOW_TAG_RE = /(?:\/\/|#)\s*dg-allow\s*:\s*(.+)$/;
 const RAW_SHA_CALL_RE = new RegExp('\\bcreateHash\\s*\\(\\s*[\'"]sha256[\'"]\\s*\\)');
@@ -252,6 +253,51 @@ function leCheckInlineScriptRegistry(rel, raw, fails) {
   }
 }
 
+function leAuditMarkdownDecision(rel, raw, fails) {
+  if (!/^decisions\/[^/]+\.md$/.test(rel)) return;
+  const dv = validateDecisionFiveSections(raw, rel);
+  if (dv.missing.length > 0) fails.push(`C4d 决策记录缺少 §2.5 必填章节 (${rel})：缺 [${dv.missing.join('、')}]`);
+  if (dv.empty.length > 0) fails.push(`C4d 决策记录存在空壳章节 (${rel})：空 [${dv.empty.join('、')}]`);
+}
+
+function leLintSingleTarget(root, rawTarget, budgets, scopeEntries, opts, warnings, fails) {
+  const { abs, rel } = leNormalizeRel(root, rawTarget);
+  if (!existsSync(abs)) { fails.push(`目标文件不存在：${rel}`); return null; }
+  const raw = readFileSync(abs, 'utf8');
+  const fileFailsBefore = fails.length;
+  const isLockfile = LOCKFILE_RE.test(rel);
+  const isTestOrFixture = TEST_OR_FIXTURE_RE.test(rel) || isLockfile;
+  leCheckSyntax(abs, rel, raw, fails);
+  leAuditMarkdownDecision(rel, raw, fails);
+  const lm = leCheckScaleAndComplexity(root, rel, raw, isTestOrFixture, budgets, warnings, fails, opts);
+  if (JS_LIKE_RE.test(rel)) {
+    leCheckLineRules(rel, raw, isTestOrFixture, fails);
+    leCheckInlineScriptRegistry(rel, raw, fails);
+    auditAtlasInlineAndSubpack(root, rel, raw, fails);
+  }
+  const termRes = isLockfile ? { violations: [] } : scanTerminologyViolations(root, { scopes: [rel] });
+  for (const v of termRes.violations || []) {
+    fails.push(`术语漂移 [${v.ruleId}] (${v.file}:L${v.line})：命中「${v.matched}」→ 应改为「${v.replacement}」`);
+  }
+  const owners = leMatchScopeOwner(rel, scopeEntries);
+  auditSubagentEditHazards({
+    rel, raw, owners, hasScopes: scopeEntries.length > 0,
+    isTestOrFixture, isSelfMeta: SELF_META_EXEMPT_RE.test(rel), fails
+  });
+  const isRootCfg = /^[^/]+\.(?:config|rc)\.[a-z0-9]+$/i.test(rel);
+  if (scopeEntries.length > 0 && JS_LIKE_RE.test(rel) && !isTestOrFixture && !isRootCfg && owners.length === 0) {
+    warnings.push(`契约归属提示 (${rel})：当前未被任何活跃契约 scope[] 认领（提交前需归入对应契约或伴生子模块目录）`);
+  }
+  const physicalCapLines = leResolvePhysicalLineCap(rel, budgets);
+  const physLines = raw.replace(/\r?\n$/, '').split(/\r?\n/).length;
+  return {
+    file: rel, ok: fails.length === fileFailsBefore, owners,
+    effectiveLines: lm.effectiveLines, rawLines: lm.rawLines,
+    headroomLines: Math.max(0, budgets.maxEffectiveFileLines - lm.effectiveLines),
+    physicalCapLines, physicalHeadroomLines: Math.max(0, physicalCapLines - physLines)
+  };
+}
+
 export function lintEditedFiles(projectRoot, targetFiles = [], opts = {}) {
   const t0 = Date.now();
   const root = resolve(projectRoot);
@@ -261,52 +307,9 @@ export function lintEditedFiles(projectRoot, targetFiles = [], opts = {}) {
   const budgets = loadHygieneBudgets(root);
   const scopeEntries = leLoadContractScopeOwners(root);
   const fails = [], warnings = [], fileReports = [];
-
   for (const rawTarget of targetFiles) {
-    const { abs, rel } = leNormalizeRel(root, rawTarget);
-    if (!existsSync(abs)) {
-      fails.push(`目标文件不存在：${rel}`);
-      continue;
-    }
-    const raw = readFileSync(abs, 'utf8');
-    const fileFailsBefore = fails.length;
-    const isTestOrFixture = TEST_OR_FIXTURE_RE.test(rel);
-    leCheckSyntax(abs, rel, raw, fails);
-    if (/^decisions\/[^/]+\.md$/.test(rel)) {
-      const dv = validateDecisionFiveSections(raw, rel);
-      if (dv.missing.length > 0) fails.push(`C4d 决策记录缺少 §2.5 必填章节 (${rel})：缺 [${dv.missing.join('、')}]`);
-      if (dv.empty.length > 0) fails.push(`C4d 决策记录存在空壳章节 (${rel})：空 [${dv.empty.join('、')}]`);
-    }
-    const lm = leCheckScaleAndComplexity(root, rel, raw, isTestOrFixture, budgets, warnings, fails, opts);
-    if (JS_LIKE_RE.test(rel)) {
-      leCheckLineRules(rel, raw, isTestOrFixture, fails);
-      leCheckInlineScriptRegistry(rel, raw, fails);
-      auditAtlasInlineAndSubpack(root, rel, raw, fails);
-    }
-    const termRes = scanTerminologyViolations(root, { scopes: [rel] });
-    for (const v of termRes.violations || []) {
-      fails.push(`术语漂移 [${v.ruleId}] (${v.file}:L${v.line})：命中「${v.matched}」→ 应改为「${v.replacement}」`);
-    }
-    const owners = leMatchScopeOwner(rel, scopeEntries);
-    auditSubagentEditHazards({
-      rel, raw, owners, hasScopes: scopeEntries.length > 0,
-      isTestOrFixture, isSelfMeta: SELF_META_EXEMPT_RE.test(rel), fails
-    });
-    if (scopeEntries.length > 0 && JS_LIKE_RE.test(rel) && !isTestOrFixture && !/^[^/]+\.(?:config|rc)\.[a-z0-9]+$/i.test(rel) && owners.length === 0) {
-      warnings.push(`契约归属提示 (${rel})：当前未被任何活跃契约 scope[] 认领（提交前需归入对应契约或伴生子模块目录）`);
-    }
-    const physicalCapLines = leResolvePhysicalLineCap(rel, budgets);
-    const physLines = raw.replace(/\r?\n$/, '').split(/\r?\n/).length;
-    fileReports.push({
-      file: rel,
-      ok: fails.length === fileFailsBefore,
-      owners,
-      effectiveLines: lm.effectiveLines,
-      rawLines: lm.rawLines,
-      headroomLines: Math.max(0, budgets.maxEffectiveFileLines - lm.effectiveLines),
-      physicalCapLines,
-      physicalHeadroomLines: Math.max(0, physicalCapLines - physLines)
-    });
+    const rep = leLintSingleTarget(root, rawTarget, budgets, scopeEntries, opts, warnings, fails);
+    if (rep) fileReports.push(rep);
   }
 
   return {

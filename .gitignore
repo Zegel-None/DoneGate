@@ -40,6 +40,7 @@ workflows/.deps/
 .donegate/runner.json
 .donegate/verify/
 .donegate/chain.jsonl
+.donegate/chain-anchor.json
 .donegate/dashboard.html
 .donegate/dashboard-dsh.html
 .donegate/notes.jsonl

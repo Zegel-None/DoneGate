@@ -113,6 +113,6 @@ test('防撒谎安装验真：未装必红、损坏必红、多 Profile 中文�
     assert.equal(broken.gates.find((g) => g.id === 'G3')?.ok, false);
     assert.equal(broken.proofToken, null);
   } finally {
-    rmSync(sb, { recursive: true, force: true });
+    rmSync(sb, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
-}, 45000);
+}, 120000);

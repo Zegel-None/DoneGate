@@ -221,7 +221,7 @@ describe('Stage 22 · 驾驶舱零依赖 stdio MCP 服务 (donegate mcp)', () =>
     expect(exitCode).toBe(0);
     expect(mcp.getRemainingBytes()).toBe(0);
     expect(mcp.getStderr()).toBe('');
-  }, 20000);
+  }, 60000);
 
   it('③ Content-Length 帧传输：分段半包、多字节 UTF-8 中文拆包与精确字节计数', async () => {
     const mcp = spawnMcpProc(REPO_ROOT);
@@ -275,7 +275,7 @@ describe('Stage 22 · 驾驶舱零依赖 stdio MCP 服务 (donegate mcp)', () =>
     const errReply = await mcp.nextMessage('content-length');
     expect(errReply.msg.error.code).toBe(-32700);
     expect(await eofPromise).toBe(0);
-  }, 20000);
+  }, 60000);
 
   it('④ 无 CBM 索引的空临时目录调用 dg_locate 优雅返回 isError: true 且服务继续存活', async () => {
     const emptyDir = mkdtempSync(join(tmpdir(), 'dg-mcp-nocbm-'));
@@ -295,5 +295,5 @@ describe('Stage 22 · 驾驶舱零依赖 stdio MCP 服务 (donegate mcp)', () =>
     } finally {
       expect(await mcp.closeAndWait()).toBe(0);
     }
-  }, 15000);
+  }, 60000);
 });

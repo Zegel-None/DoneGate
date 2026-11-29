@@ -48,13 +48,14 @@ export const DEFAULT_THRESHOLDS = {
   bannedPatterns: []
 };
 
-export const SELF_WRITER_RE = /^(?:自己|本人|本轮写方|写方|写方自己|写手|agent|ai|llm|model|assistant|bot|copilot|devin|aider|cline|roo|codex|cursor|windsurf|antigravity|(?:claude|gpt|gemini|deepseek|qwen|llama|mistral|sonnet|opus|haiku|o[134])(?:[-._\s][A-Za-z0-9._-]+)*)$/i;
+export const SELF_WRITER_RE = /^(?:自己|本人|本轮写方|写方|写方自己|写手|助手|小助手|机器人|智能体|大模型|语言模型|主控代理|子代理|自动代签|系统自动|agent|ai|llm|model|assistant|bot|copilot|devin|aider|cline|roo|codex|cursor|windsurf|antigravity|(?:claude|gpt|gemini|deepseek|qwen|kimi|doubao|glm|llama|mistral|sonnet|opus|haiku|o[134])(?:[-._\s]?[A-Za-z0-9._\u4e00-\u9fff-]+)*)$/i;
+const SELF_WRITER_COMPOUND_RE = /写方|自动代签|机器人|智能体|大模型|语言模型|主控代理|子代理|(?<![A-Za-z])(?:ai|agent|bot|llm|claude|gpt|gemini|deepseek|qwen|copilot)(?:[-._\s]?(?:代理|助手|模型|系统|自动|写手|机器人))(?![A-Za-z])/i;
 
 export function isSelfWriterIdentity(val) {
   if (typeof val !== 'string') return false;
   const t = val.trim();
   if (!t) return false;
-  return SELF_WRITER_RE.test(t) || /写方自己|本轮写方/.test(t);
+  return SELF_WRITER_RE.test(t) || SELF_WRITER_COMPOUND_RE.test(t);
 }
 
 export function isDeliveryContract(c) {

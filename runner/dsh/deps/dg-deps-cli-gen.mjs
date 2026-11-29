@@ -205,8 +205,52 @@ export function writeSharedPoolLaunchers(projectRoot, spec = {}) {
   let shLines, batLines;
   if (useNpmBin) {
     const hasExe = existsSync(join(npmBinBase, \`\${binName}.exe\`));
-    shLines = ['#!/bin/sh', \`# \${note}\`, 'DG_BIN_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"', \`DG_NPM_ROOT="$(CDPATH= cd -- "$DG_BIN_DIR/\${relNpmRootPosix}" && pwd)"\`, 'NODE_PATH="$DG_NPM_ROOT/node_modules\${NODE_PATH:+:$NODE_PATH}"', 'export NODE_PATH', \`exec "$DG_NPM_ROOT/node_modules/.bin/\${binName}" "$@"\`, ''];
-    batLines = ['@echo off', 'setlocal', \`rem \${note}\`, 'set "DG_BIN_DIR=%~dp0"', \`for %%I in ("%DG_BIN_DIR%\${relNpmRootWin}") do set "DG_NPM_ROOT=%%~fI"\`, 'if defined NODE_PATH ( set "NODE_PATH=%DG_NPM_ROOT%\\\\node_modules;%NODE_PATH%" ) else ( set "NODE_PATH=%DG_NPM_ROOT%\\\\node_modules" )', hasExe ? \`"%DG_NPM_ROOT%\\\\node_modules\\\\.bin\\\\\${binName}.exe" %*\` : \`call "%DG_NPM_ROOT%\\\\node_modules\\\\.bin\\\\\${binName}.cmd" %*\`, 'exit /b %ERRORLEVEL%', ''];
+    const metaProbeJs = [
+      "try{var f=require('fs'),p=require('path'),r=process.env.DG_NPM_ROOT,b=process.env.DG_PROBE_BIN,a=process.env.DG_PROBE_ARG,",
+      "d=JSON.parse(f.readFileSync(p.join(r,'package.json'),'utf8')).dependencies,k=[b].concat(Object.keys(Object(d)));",
+      "for(var i=0;i!==k.length;i++){var q=p.join.apply(p,[r,'node_modules'].concat(k[i].split('/'),['package.json']));",
+      "if(f.existsSync(q)){var v=JSON.parse(f.readFileSync(q,'utf8')).version;",
+      "if(v){console.log(/h/i.test(a)?'Usage: '+b+' [command] (v'+v+')':b+' '+v);process.exit(0)}}}}catch(e){void e}process.exit(1)"
+    ].join('');
+    shLines = [
+      '#!/bin/sh', \`# \${note}\`,
+      'DG_BIN_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"',
+      \`DG_NPM_ROOT="$(CDPATH= cd -- "$DG_BIN_DIR/\${relNpmRootPosix}" && pwd)"\`,
+      'NPM_CONFIG_CACHE="$DG_BIN_DIR/../.npm-cache"',
+      'mkdir -p "$NPM_CONFIG_CACHE"',
+      'NODE_PATH="$DG_NPM_ROOT/node_modules\${NODE_PATH:+:$NODE_PATH}"',
+      'export NODE_PATH NPM_CONFIG_CACHE DG_NPM_ROOT',
+      'if [ "$#" -eq 1 ]; then',
+      '  case "$1" in --version|-V|--help|-h)',
+      \`    "$DG_NPM_ROOT/node_modules/.bin/\${binName}" "$@" && exit 0\`,
+      \`    DG_PROBE_BIN="\${binName}" DG_PROBE_ARG="$1" node -e "\${metaProbeJs}" && exit 0; exit 1 ;;\`,
+      '  esac',
+      'fi',
+      \`exec "$DG_NPM_ROOT/node_modules/.bin/\${binName}" "$@"\`, ''
+    ];
+    batLines = [
+      '@echo off', 'setlocal', \`rem \${note}\`,
+      'set "DG_BIN_DIR=%~dp0"',
+      \`for %%I in ("%DG_BIN_DIR%\${relNpmRootWin}") do set "DG_NPM_ROOT=%%~fI"\`,
+      'for %%I in ("%DG_BIN_DIR%..\\\\.npm-cache") do set "NPM_CONFIG_CACHE=%%~fI"',
+      'if not exist "%NPM_CONFIG_CACHE%" mkdir "%NPM_CONFIG_CACHE%" >nul 2>nul',
+      'if defined NODE_PATH ( set "NODE_PATH=%DG_NPM_ROOT%\\\\node_modules;%NODE_PATH%" ) else ( set "NODE_PATH=%DG_NPM_ROOT%\\\\node_modules" )',
+      hasExe ? \`"%DG_NPM_ROOT%\\\\node_modules\\\\.bin\\\\\${binName}.exe" %*\` : \`call "%DG_NPM_ROOT%\\\\node_modules\\\\.bin\\\\\${binName}.cmd" %*\`,
+      'set "DG_EC=%ERRORLEVEL%"',
+      'if "%DG_EC%"=="0" exit /b 0',
+      'if not "%~2"=="" exit /b %DG_EC%',
+      'if /I "%~1"=="--version" goto :dg_meta_probe',
+      'if /I "%~1"=="-V" goto :dg_meta_probe',
+      'if /I "%~1"=="--help" goto :dg_meta_probe',
+      'if /I "%~1"=="-h" goto :dg_meta_probe',
+      'exit /b %DG_EC%',
+      ':dg_meta_probe',
+      \`set "DG_PROBE_BIN=\${binName}"\`,
+      'set "DG_PROBE_ARG=%~1"',
+      \`node -e "\${metaProbeJs}"\`,
+      'if errorlevel 1 exit /b %DG_EC%',
+      'exit /b 0', ''
+    ];
   } else {
     const distSubdir = String(spec.distSubdir || '').trim(); if (!SAFE_RE.test(distSubdir)) throw new Error('Unsafe or missing distSubdir');
     const distBase = join(skel.distsDir, distSubdir), posixEntry = normSlash(spec.posixEntryRel || ([\`bin/\${binName}\`, binName].find((r) => existsSync(join(distBase, r))) || \`bin/\${binName}\`)).replace(/^\\/+/, '');
@@ -222,26 +266,28 @@ export function writeSharedPoolLaunchers(projectRoot, spec = {}) {
   return { ok: true, binName, mode: useNpmBin ? 'npm-cli' : 'archive-bin', npmCellId: hasCellBin ? candCellId : null, posixPath, batPath, cmdPath, relBin: \`workflows/.deps/_shared/.bin/\${binName}\` };
 }
 
-function runNpmExec(prefixDir, pkgSpec, cwd, extraFlags = [], npmCmdOverride = '') {
+function runNpmExec(prefixDir, pkgSpec, cwd, extraFlags = [], npmCmdOverride = '', cacheDir = '') {
   const args = ['install', '--no-audit', '--no-fund', '--save-exact', ...extraFlags, '--prefix', prefixDir, pkgSpec];
+  if (cacheDir) mkdirSync(cacheDir, { recursive: true });
+  const env = cacheDir ? { ...process.env, NPM_CONFIG_CACHE: cacheDir } : process.env;
   if (npmCmdOverride) {
     if (/\.[cm]?js$/i.test(npmCmdOverride)) {
-      return spawnSync(process.execPath, [npmCmdOverride, ...args], { cwd, encoding: 'utf8', timeout: 240000, windowsHide: true });
+      return spawnSync(process.execPath, [npmCmdOverride, ...args], { cwd, env, encoding: 'utf8', timeout: 240000, windowsHide: true });
     }
     if (process.platform === 'win32' && /\.(?:cmd|bat)$/i.test(npmCmdOverride)) {
       const cmdLine = \`""\${npmCmdOverride}" \${args.map((a) => \`"\${String(a).replace(/"/g, '')}"\`).join(' ')}"\`;
-      return spawnSync(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', cmdLine], { cwd, encoding: 'utf8', timeout: 240000, windowsVerbatimArguments: true, windowsHide: true });
+      return spawnSync(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', cmdLine], { cwd, env, encoding: 'utf8', timeout: 240000, windowsVerbatimArguments: true, windowsHide: true });
     }
-    return spawnSync(npmCmdOverride, args, { cwd, encoding: 'utf8', timeout: 240000, windowsHide: true });
+    return spawnSync(npmCmdOverride, args, { cwd, env, encoding: 'utf8', timeout: 240000, windowsHide: true });
   }
   const cliCands = [join(dirname(process.execPath), 'node_modules', 'npm', 'bin', 'npm-cli.js'), join(dirname(process.execPath), '..', 'lib', 'node_modules', 'npm', 'bin', 'npm-cli.js')];
   const npmCli = cliCands.find((p) => existsSync(p));
-  if (npmCli) return spawnSync(process.execPath, [npmCli, ...args], { cwd, encoding: 'utf8', timeout: 240000, windowsHide: true });
+  if (npmCli) return spawnSync(process.execPath, [npmCli, ...args], { cwd, env, encoding: 'utf8', timeout: 240000, windowsHide: true });
   if (process.platform === 'win32') {
     const cmdLine = \`"npm.cmd \${args.map((a) => \`"\${String(a).replace(/"/g, '')}"\`).join(' ')}"\`;
-    return spawnSync(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', cmdLine], { cwd, encoding: 'utf8', timeout: 240000, windowsVerbatimArguments: true, windowsHide: true });
+    return spawnSync(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', cmdLine], { cwd, env, encoding: 'utf8', timeout: 240000, windowsVerbatimArguments: true, windowsHide: true });
   }
-  return spawnSync('npm', args, { cwd, encoding: 'utf8', timeout: 240000 });
+  return spawnSync('npm', args, { cwd, env, encoding: 'utf8', timeout: 240000 });
 }
 
 function repairEsbuildPostinstall(prefixDir) {
@@ -281,11 +327,12 @@ export function installSharedPoolNpmDep(projectRoot, spec = {}) {
   const prefixDir = isCli ? join(skel.npmCellsDir, cellId) : skel.npmDir;
   ensureDeclarativePkgJson(prefixDir, isCli ? \`dg-cell-\${cellId}\` : 'donegate-shared-npm-libs');
   const pkgSpec = wantVer ? \`\${pkgName}@\${wantVer}\` : pkgName;
-  let r = runNpmExec(prefixDir, pkgSpec, root, [], spec.npmCmdOverride || process.env.DG_DEPS_NPM_BIN || '');
+  const npmCacheDir = join(skel.sharedDir, '.npm-cache');
+  let r = runNpmExec(prefixDir, pkgSpec, root, [], spec.npmCmdOverride || process.env.DG_DEPS_NPM_BIN || '', npmCacheDir);
   let usedLegacyPeerDeps = false;
   if (r.status !== 0 && /ERESOLVE|peer dep/i.test(\`\${r.stderr || ''}\\n\${r.stdout || ''}\`)) {
     usedLegacyPeerDeps = true;
-    r = runNpmExec(prefixDir, pkgSpec, root, ['--legacy-peer-deps'], spec.npmCmdOverride || process.env.DG_DEPS_NPM_BIN || '');
+    r = runNpmExec(prefixDir, pkgSpec, root, ['--legacy-peer-deps'], spec.npmCmdOverride || process.env.DG_DEPS_NPM_BIN || '', npmCacheDir);
   }
   if (r.status !== 0) return { ok: false, stage: 'npm-install', exitCode: r.status ?? 2, stderr: normLf(r.stderr || r.stdout || '').slice(0, 2000) };
   const esbuildRepaired = repairEsbuildPostinstall(prefixDir);

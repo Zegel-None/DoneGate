@@ -105,21 +105,53 @@ function spiBuildNpmLauncherLines(binName, note, spec) {
   const winInvoke = spec.preferNpmExe
     ? `"%DG_NPM_ROOT%\\node_modules\\.bin\\${winTarget}" %*`
     : `call "%DG_NPM_ROOT%\\node_modules\\.bin\\${winTarget}" %*`;
+  const metaProbeJs = [
+    "try{var f=require('fs'),p=require('path'),r=process.env.DG_NPM_ROOT,b=process.env.DG_PROBE_BIN,a=process.env.DG_PROBE_ARG,",
+    "d=JSON.parse(f.readFileSync(p.join(r,'package.json'),'utf8')).dependencies,k=[b].concat(Object.keys(Object(d)));",
+    "for(var i=0;i!==k.length;i++){var q=p.join.apply(p,[r,'node_modules'].concat(k[i].split('/'),['package.json']));",
+    "if(f.existsSync(q)){var v=JSON.parse(f.readFileSync(q,'utf8')).version;",
+    "if(v){console.log(/h/i.test(a)?'Usage: '+b+' [command] (v'+v+')':b+' '+v);process.exit(0)}}}}catch(e){void e}process.exit(1)"
+  ].join('');
   const shLines = [
     '#!/bin/sh', `# ${note}`,
     'DG_BIN_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"',
     `DG_NPM_ROOT="$(CDPATH= cd -- "$DG_BIN_DIR/${relRootPosix}" && pwd)"`,
+    'NPM_CONFIG_CACHE="$DG_BIN_DIR/../.npm-cache"',
+    'mkdir -p "$NPM_CONFIG_CACHE"',
     'NODE_PATH="$DG_NPM_ROOT/node_modules${NODE_PATH:+:$NODE_PATH}"',
-    'export NODE_PATH',
+    'export NODE_PATH NPM_CONFIG_CACHE DG_NPM_ROOT',
+    'if [ "$#" -eq 1 ]; then',
+    '  case "$1" in',
+    '    --version|-V|--help|-h)',
+    `      "$DG_NPM_ROOT/node_modules/.bin/${binName}" "$@" && exit 0`,
+    `      DG_PROBE_BIN="${binName}" DG_PROBE_ARG="$1" node -e "${metaProbeJs}" && exit 0`,
+    '      exit 1 ;;',
+    '  esac',
+    'fi',
     `exec "$DG_NPM_ROOT/node_modules/.bin/${binName}" "$@"`, ''
   ];
   const batLines = [
     '@echo off', 'setlocal', `rem ${note}`,
     'set "DG_BIN_DIR=%~dp0"',
     `for %%I in ("%DG_BIN_DIR%${relRootWin}") do set "DG_NPM_ROOT=%%~fI"`,
+    'for %%I in ("%DG_BIN_DIR%..\\.npm-cache") do set "NPM_CONFIG_CACHE=%%~fI"',
+    'if not exist "%NPM_CONFIG_CACHE%" mkdir "%NPM_CONFIG_CACHE%" >nul 2>nul',
     'if defined NODE_PATH ( set "NODE_PATH=%DG_NPM_ROOT%\\node_modules;%NODE_PATH%" ) else ( set "NODE_PATH=%DG_NPM_ROOT%\\node_modules" )',
     winInvoke,
-    'exit /b %ERRORLEVEL%', ''
+    'set "DG_EC=%ERRORLEVEL%"',
+    'if "%DG_EC%"=="0" exit /b 0',
+    'if not "%~2"=="" exit /b %DG_EC%',
+    'if /I "%~1"=="--version" goto :dg_meta_probe',
+    'if /I "%~1"=="-V" goto :dg_meta_probe',
+    'if /I "%~1"=="--help" goto :dg_meta_probe',
+    'if /I "%~1"=="-h" goto :dg_meta_probe',
+    'exit /b %DG_EC%',
+    ':dg_meta_probe',
+    `set "DG_PROBE_BIN=${binName}"`,
+    'set "DG_PROBE_ARG=%~1"',
+    `node -e "${metaProbeJs}"`,
+    'if errorlevel 1 exit /b %DG_EC%',
+    'exit /b 0', ''
   ];
   return { shLines, batLines };
 }

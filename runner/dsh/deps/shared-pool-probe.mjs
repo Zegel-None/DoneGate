@@ -1,5 +1,5 @@
 // 共享底座池只读探针：多层级 manifest.json 兼容解析、_shared/{npm,npm-cells} 包入口验真与磁盘实体库存扫描
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { extname, join, resolve } from 'node:path';
 import { readJsonStrict } from '../../../skill/io.mjs';
 import { normalizeSlashes } from './win-paths.mjs';
@@ -245,14 +245,28 @@ function sppScanDistsMap(distsDir) {
   return distMap;
 }
 
+function sppHasValidRepoSnapshot(full) {
+  if (existsSync(join(full, '.git'))) return true;
+  const verPath = join(full, 'version.txt');
+  if (existsSync(verPath)) {
+    try {
+      if (!readFileSync(verPath, 'utf8').trim()) return false;
+    } catch (err) {
+      void err;
+      return false;
+    }
+  }
+  const entries = readdirSync(full).filter((n) => !n.startsWith('.') && !/\.(?:part|tmp)$/i.test(n));
+  return entries.length > 0;
+}
+
 function sppScanRepoSet(reposDir) {
   const repoSet = new Set();
   if (!existsSync(reposDir)) return repoSet;
   try {
     for (const ent of readdirSync(reposDir, { withFileTypes: true })) {
       if (!ent.isDirectory() || ent.name.startsWith('.')) continue;
-      const full = join(reposDir, ent.name);
-      if (existsSync(join(full, '.git')) || readdirSync(full).length > 0) {
+      if (sppHasValidRepoSnapshot(join(reposDir, ent.name))) {
         repoSet.add(ent.name.toLowerCase());
       }
     }
