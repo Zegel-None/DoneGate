@@ -55,14 +55,20 @@ const WB_STYLE_CANVAS_CSS = `
   #canvas-world[data-lod="far"] .node-card[data-is-subgraph="1"]:not(.has-explicit-h) { min-height: 168px; display: flex; flex-direction: column; justify-content: space-between; }
   #canvas-world[data-lod="far"] .node-card [data-card-title] { font-size: 14.5px !important; font-weight: 700 !important; }
   #canvas-world[data-lod="far"] .node-card .card-segbar-row span { height: 7px !important; }
-  body[data-c4-governed="1"] #drilldown-bar [data-action="breadcrumb-subgraph-to-group"] { display: none !important; }
+  body[data-c4-governed="1"] #drilldown-bar [data-action="breadcrumb-subgraph-to-group"], body[data-c4-governed="1"] #left-drawer-footer { display: none !important; }
   .node-card.is-store-capsule { border-radius: 26px !important; border-left-width: 5px !important; border-right-width: 5px !important; background: linear-gradient(180deg, var(--surface-soft) 0%, var(--surface) 100%) !important; }
-  .node-card.is-guard-diamond { background: transparent !important; border-color: transparent !important; box-shadow: none !important; min-height: 176px; padding: 34px 40px 30px !important; display: flex; flex-direction: column; justify-content: center; overflow: visible !important; }
+  .node-card.is-guard-diamond { width: 284px !important; min-height: 184px; padding: 40px 58px 38px !important; background: transparent !important; border-color: transparent !important; box-shadow: none !important; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 3px; overflow: visible !important; }
   .node-card.is-guard-diamond .dg-guard-diamond-svg { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; filter: drop-shadow(0 6px 16px rgba(15, 23, 42, 0.10)); }
   .node-card.is-guard-diamond .dg-guard-diamond-svg polygon { fill: var(--surface); stroke: #d97706; stroke-width: 2.2; stroke-linejoin: round; }
-  .node-card.is-guard-diamond.is-selected .dg-guard-diamond-svg polygon { stroke: var(--primary); stroke-width: 3; }
-  .node-card.is-guard-diamond > *:not(.port-pin):not(.dg-guard-diamond-svg) { position: relative; z-index: 2; background: transparent !important; padding-left: 4px !important; padding-right: 4px !important; text-align: center; justify-content: center; }
-  .node-card.is-guard-diamond .card-header-zone { flex-direction: column; align-items: center; gap: 3px; padding-top: 2px !important; padding-bottom: 4px !important; }
+  .node-card.is-guard-diamond.is-selected .dg-guard-diamond-svg { filter: drop-shadow(0 0 0 rgba(37,99,235,0)) drop-shadow(0 6px 18px rgba(37, 99, 235, 0.28)); }
+  .node-card.is-guard-diamond.is-selected .dg-guard-diamond-svg polygon { stroke: #2563eb; stroke-width: 2.6; }
+  .node-card.is-guard-diamond .dg-code-capsule, .node-card.is-guard-diamond [data-jit-open], .node-card.is-guard-diamond [data-action="toggle-sb-expand"] { display: none !important; }
+  .node-card.is-guard-diamond > *:not(.port-pin):not(.dg-guard-diamond-svg) { position: relative; z-index: 2; background: transparent !important; padding: 0 !important; width: 100%; text-align: center; justify-content: center; }
+  .node-card.is-guard-diamond .card-header-zone { flex-direction: column-reverse; align-items: center; gap: 3px; }
+  .node-card.is-guard-diamond .card-header-zone > div { justify-content: center; flex-wrap: wrap; max-width: 156px; }
+  .node-card.is-guard-diamond [data-card-title] { white-space: normal !important; font-size: 12px !important; line-height: 1.3; text-align: center; max-width: 148px; }
+  .node-card.is-guard-diamond .card-segbar-row { max-width: 118px; margin: 2px auto 0; }
+  .node-card.is-guard-diamond .card-progress-meta { justify-content: center !important; margin-top: 3px !important; font-size: 10.5px !important; }
   .node-card.is-guard-diamond > .port-pin[data-port-dir="in"] { left: -4px !important; top: 50% !important; transform: translateY(-50%); z-index: 4; }
   .node-card.is-guard-diamond > .port-pin[data-port-dir="out"] { right: -4px !important; top: 50% !important; transform: translateY(-50%); z-index: 4; }
   .dg-rfx-wire-badge { position: absolute; transform: translate(-50%, -50%); padding: 1.5px 7px; border-radius: 999px; font-size: 10px; font-weight: 600; white-space: nowrap; background: var(--surface); border: 1px solid var(--border-subtle); box-shadow: var(--shadow-sm); z-index: 16; pointer-events: none; }
