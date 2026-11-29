@@ -20,6 +20,7 @@ import { handleGovernanceSubRoute } from './governance-routes.mjs';
 import { readUiToolchainStatus } from '../uiboard/index.mjs';
 import { handleUiBoardSubRoute } from './ui-board-routes.mjs';
 import { handleWorkflowJitSubRoute } from './workflow-jit-routes.mjs';
+import { handleForgeSubRoute } from './forge-routes.mjs';
 import { buildJitBootstrapSummary } from '../autopilot/index.mjs';
 import { starGitHubRepo } from './github-star.mjs';
 import { importExternalProject, initWorkspaceProject } from './project-ops.mjs';
@@ -772,6 +773,9 @@ function hrHandleFilePreviewRoute(req, res, root) {
 }
 
 async function handleDispatchAndPreviewRoutes(req, res, cleanPath, root, hub) {
+  if (cleanPath.startsWith('/forge/')) {
+    return handleForgeSubRoute(req, res, cleanPath, root, readJsonBody);
+  }
   if (cleanPath === '/dispatch' && req.method === 'POST') {
     return hrHandleDispatchRoute(req, res, root, hub);
   }

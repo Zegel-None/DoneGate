@@ -6,7 +6,7 @@ const WB_GOVERNANCE_PANEL_SCRIPT = String.raw`
     const st = document.createElement('style');
     st.id = GOV_STYLE_ID;
     st.textContent = [
-      '.dg-gov-fab { position: fixed; right: 18px; bottom: 18px; z-index: 220; display: inline-flex; align-items: center; gap: 6px; padding: 7px 13px; border-radius: 999px; border: 1px solid var(--border-strong); background: var(--surface); color: var(--text-main); font-size: 12px; font-weight: 600; box-shadow: 0 6px 18px rgba(0,0,0,0.14); cursor: pointer; }',
+      '.dg-gov-fab { position: fixed; right: 14px; bottom: 52px; z-index: 220; display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--border-strong); background: var(--surface); color: var(--text-main); font-size: 11.5px; font-weight: 600; box-shadow: 0 4px 14px rgba(0,0,0,0.11); cursor: pointer; white-space: nowrap; }',
       '.dg-gov-fab.is-danger { border-color: #dc2626; color: #dc2626; background: #fef2f2; }',
       '.dg-gov-backdrop { position: fixed; inset: 0; z-index: 280; background: rgba(0,0,0,0.45); backdrop-filter: blur(5px); display: flex; align-items: center; justify-content: center; padding: 16px; }',
       '.dg-gov-modal { width: min(760px, 96vw); max-height: 88vh; overflow-y: auto; border-radius: 18px; background: var(--surface); color: var(--text-main); border: 1px solid var(--border-strong); padding: 18px 20px; display: flex; flex-direction: column; gap: 14px; }',

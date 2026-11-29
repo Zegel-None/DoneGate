@@ -48,6 +48,7 @@ export const ATLAS_SUBPACKS = Object.freeze({
     'runner/atlas/wb-xray-drawer.mjs',
     'runner/atlas/wb-story-player.mjs',
     'runner/atlas/wb-governance-panel.mjs',
+    'runner/atlas/wb-forge-panel.mjs',
     'runner/atlas/ui-shell.mjs',
     'runner/atlas/wb-subagent.mjs'
   ]),

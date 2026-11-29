@@ -95,7 +95,13 @@ const WB_STYLE_BASE_CSS = `
   .tb-action.is-highlight:hover { background: var(--surface-hover); color: var(--primary); }
   .tb-action.is-active { background: var(--warn-bg); color: var(--warn); font-weight: 600; } .tb-action.is-danger:hover { background: var(--err-bg); color: var(--err); }
   .tb-sep { width: 1px; height: 14px; background: var(--border-subtle); margin: 0 2px; flex-shrink: 0; }
+  .tidy-split-wrap { flex-shrink: 0; white-space: nowrap; }
+  .tidy-split-main, .tidy-split-mode { white-space: nowrap; flex-shrink: 0; }
   .tidy-split-mode { width: auto !important; min-width: 28px; padding: 0 7px !important; gap: 4px; }
+  header .seg-bar { flex-shrink: 0; padding: 2px; border-radius: 10px; gap: 1px; }
+  header .seg-btn { font-size: 11.5px; padding: 3px 8px; gap: 4px; flex-shrink: 0; }
+  header .ghost-btn { font-size: 11.5px; padding: 3.5px 8px; gap: 4px; flex-shrink: 0; }
+  header .tidy-split-main { font-size: 11.5px; padding: 0 8px; }
   .dg-code-capsule { display: inline-flex; align-items: center; gap: 5px; font-size: 10.5px; padding: 2px 7px; border-radius: 999px; background: var(--surface-soft); color: var(--text-secondary); border: 1px solid var(--border-subtle); max-width: 100%; }
   .dg-shared-pill { color: var(--warn); background: var(--warn-bg); padding: 1px 5px; border-radius: 999px; font-size: 10px; font-weight: 600; white-space: nowrap; }
   .dg-card-fail-box { margin: 2px 10px 6px; padding: 6px 8px; border-radius: 8px; background: var(--err-bg); border: 1px solid rgba(220, 38, 38, 0.28); color: var(--err); font-size: 10.5px; line-height: 1.4; display: flex; flex-direction: column; gap: 4px; }
