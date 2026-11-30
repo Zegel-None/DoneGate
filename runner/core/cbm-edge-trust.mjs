@@ -210,7 +210,7 @@ export function classifyCallEdge(callerFile, targetFile, symbol, ctx) {
     if (isBarrelForwarded(imp, target, sym, ctx)) return 'proven';
   }
   const callerOwners = getFileOwners(caller, ctx);
-  if (callerOwners.length > 0 && callerOwners.some((id) => getFileOwners(target, ctx).includes(id))) {
+  if (callerOwners.some((id) => getFileOwners(target, ctx).includes(id))) {
     return 'same-contract';
   }
   return 'inferred';

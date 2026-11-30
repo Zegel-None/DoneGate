@@ -90,7 +90,7 @@ export function buildPrePushScript(projectRoot, dgRoot = DG_ROOT, pathApi = path
     `DG_SKILL="${shDq(skillPrefix)}"`,
     'ZERO_SHA="0000000000000000000000000000000000000000"',
     'UNVERIFIED_COMMITS=""',
-    'while read local_ref local_sha remote_ref remote_sha; do',
+    'while read -r _local_ref local_sha _remote_ref remote_sha; do',
     '  [ -z "$local_sha" ] || [ "$local_sha" = "$ZERO_SHA" ] && continue',
     '  if [ "$remote_sha" = "$ZERO_SHA" ]; then',
     '    COMMITS=$(git rev-list -n 1 "$local_sha" 2>/dev/null || true)',

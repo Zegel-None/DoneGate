@@ -434,6 +434,19 @@
       "blindSpots": [
         "仅静态分析 POSIX sh/bash 脚本语法与常见陷阱，不覆盖 PowerShell (.ps1) 或 Windows .cmd 批处理语义"
       ]
+    },
+    {
+      "id": "zizmor@stage4",
+      "tool": "zizmor",
+      "stage": 4,
+      "role": "soft",
+      "checkedBy": "c01/crit-ci-zizmor-security",
+      "entry": "skill/adapters/zizmor-audit.mjs",
+      "protocolVersion": "1.1",
+      "testedToolRange": ">=1.0.0 <3.0.0",
+      "blindSpots": [
+        "离线静态模式仅审计工作流 YAML 结构、表达式注入与 SHA 锁定，不校验远端第三方仓库源码内部逻辑或运行期容器网络逃逸"
+      ]
     }
   ]
 }

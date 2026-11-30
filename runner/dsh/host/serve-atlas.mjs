@@ -98,7 +98,7 @@ async function handleImportLegacyProject(req, res, root) {
     const projName = extAtlas.project?.name || basename(absDir);
     const impId = 'imp-' + sha256(absDir).slice(0, 8);
     const sandbox = {
-      ...(extAtlas.workbench?.hostSandbox || {}),
+      ...extAtlas.workbench?.hostSandbox,
       id: impId, name: `导入：${projName}`, repoSlug: `imported/${projName}`,
       isHost: false, readonly: true, importedPath: absDir,
       tip: `外部陈旧项目导入（${absDir}）· 共 ${(extAtlas.modules || []).length} 个模块`

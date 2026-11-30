@@ -310,7 +310,7 @@ export function loadCandidateWorkflowMacros(projectRoot) {
     }
   }
   const saved = readSavedWorkbenchState(root);
-  const extraPacks = { ...(saved.customPacks || {}) };
+  const extraPacks = { ...saved.customPacks };
   for (const base of [DG_ROOT, root]) {
     wfJitReadWorkflowDirPacks(join(base, 'workflows'), extraPacks);
   }
@@ -373,9 +373,9 @@ function inferRequirementBrickAdditions(reqText, brickMap) {
 function persistComponentBinding(projectRoot, nodeId, binding, extraPackToSave = null) {
   const root = resolve(projectRoot);
   const st = readSavedWorkbenchState(root);
-  st.componentWorkflows = { ...(st.componentWorkflows || {}), [nodeId]: binding };
+  st.componentWorkflows = { ...st.componentWorkflows, [nodeId]: binding };
   if (extraPackToSave && extraPackToSave.id) {
-    st.customPacks = { ...(st.customPacks || {}), [extraPackToSave.id]: extraPackToSave };
+    st.customPacks = { ...st.customPacks, [extraPackToSave.id]: extraPackToSave };
   }
   st.updatedAt = new Date().toISOString();
   mkdirSync(join(root, '.donegate'), { recursive: true });

@@ -1,6 +1,6 @@
-// 读盘与路径格式化的**唯一实现**（统一全仓 readText / readMaybe / readJsonStrict 口径，不放业务判断）。
-import { readFileSync } from 'node:fs';
-import { relative, sep } from 'node:path';
+// 读盘与路径格式化的**唯一实现**（统一全仓 readText / readMaybe / readJsonStrict / Markdown 卡片与契约索引原语，不放业务判断）。
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { join, relative, sep } from 'node:path';
 
 /**
  * 读文本，**不抛**。三种结果分开报：
@@ -65,3 +65,52 @@ export const relTo = (root, p) => relative(root, p).split(sep).join('/');
 
 /** 字段是不是「非空字符串」——判据卡里反复出现的同一条检查，两处本地各写一份，收到这里。 */
 export const hasText = (obj, key) => !!obj && typeof obj[key] === 'string' && obj[key].trim().length > 0;
+
+/** 剥离 Markdown 顶部 YAML frontmatter 与围栏代码块（兼容 LF 与 Windows CRLF），保留正文散文与表格。 */
+export const stripMarkdownProse = (text) =>
+  String(text || '')
+    .replace(/^---[\s\S]*?\r?\n---\r?\n/, '')
+    .replace(/```[\s\S]*?```/g, '');
+
+/** 提取 Markdown 正文中的相对路径链接（剔除 http/https/# 锚点与 mailto，并剥去页内 # 片段）。 */
+export const collectRelativeMarkdownLinks = (text) => {
+  const out = [];
+  for (const m of String(text || '').matchAll(/\[[^\]]*\]\(([^)\s]+)\)/g)) {
+    const u = m[1];
+    if (/^(https?:|#|mailto:)/.test(u)) continue;
+    out.push(u.replace(/#.*$/, ''));
+  }
+  return out;
+};
+
+/** 解析 SKILL.md 顶部 frontmatter，区分首行缺失与结束分隔缺失并忽略注释/空行。 */
+export const parseSkillFrontmatter = (text) => {
+  const raw = String(text || '');
+  if (!raw.startsWith('---\n') && !raw.startsWith('---\r\n')) {
+    return { error: '首行不是 `---`（可能是 BOM、空行或注释开头）' };
+  }
+  const m = raw.match(/^---\r?\n([\s\S]*?)\r?\n---[ \t]*\r?\n/);
+  if (!m) return { error: '找不到结束分隔（必须恰好整行三个连字符）' };
+  const fm = {};
+  for (const line of m[1].split(/\r?\n/)) {
+    if (!line.trim() || line.trim().startsWith('#')) continue;
+    const km = line.match(/^([A-Za-z0-9_-]+)\s*:\s*(.*)$/);
+    if (km) fm[km[1]] = km[2];
+  }
+  return { fm, body: raw.slice(m[0].length) };
+};
+
+/** 读取 contracts/<id>/contract.json 的判据 ID 索引表（统一 check-brick-capabilities 与 check-brick-liveness）。 */
+export const readContractsObligationIndex = (projectRoot) => {
+  const cDir = join(projectRoot, 'contracts');
+  if (!existsSync(cDir)) return { exists: false, map: new Map() };
+  const map = new Map();
+  for (const e of readdirSync(cDir, { withFileTypes: true })) {
+    if (!e.isDirectory()) continue;
+    const r = readJsonStrict(join(cDir, e.name, 'contract.json'));
+    if (!r.ok || !r.value) continue;
+    const ids = new Set((Array.isArray(r.value.obligations) ? r.value.obligations : []).map((o) => o && o.id).filter(Boolean));
+    map.set(e.name, ids);
+  }
+  return { exists: true, map };
+};

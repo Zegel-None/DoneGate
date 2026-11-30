@@ -145,7 +145,7 @@ function applySnapshotSlotReplacement(clonedMsg, slot, placeholder) {
     return;
   }
   const srcParts = slot.partsInContent ? [...clonedMsg.content.parts] : [...clonedMsg.parts], orig = srcParts[slot.subIdx];
-  srcParts[slot.subIdx] = { ...orig, functionResponse: { ...orig.functionResponse, response: { ...(orig.functionResponse.response || {}), output: placeholder } } };
+  srcParts[slot.subIdx] = { ...orig, functionResponse: { ...orig.functionResponse, response: { ...orig.functionResponse.response, output: placeholder } } };
   if (slot.partsInContent) clonedMsg.content = { ...clonedMsg.content, parts: srcParts };
   else clonedMsg.parts = srcParts;
 }

@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildProjectAtlas, hydrateWorkbenchData } from '../runner/atlas/index.mjs';
+import { buildProjectAtlas } from '../runner/atlas/index.mjs';
 import { buildAdaptiveBusinessHierarchy, MAX_VISUAL_DEPTH } from '../runner/atlas/modularity-hierarchy.mjs';
 import { REFLEXION_STATES } from '../runner/atlas/reflexion-mapper.mjs';
 

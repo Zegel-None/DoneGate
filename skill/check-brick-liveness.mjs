@@ -16,7 +16,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync 
 import { dirname, join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { readJsonStrict, readText } from './io.mjs';
+import { readContractsObligationIndex, readJsonStrict, readText } from './io.mjs';
 
 const LIVE_REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -146,19 +146,6 @@ function worstExitCode(codes) {
 //   checkedBy 语法非法               → 2（协议事故）
 // 棘轮：`skill/wiring-baseline.json` 登记「已知欠账」，只许变少——基线里的条目一旦接线或消失，必须
 // 同轮从基线删掉，否则退 1（防止基线变成永久洗白名单）。每次运行都打印欠账条数，静默豁免=没检查。
-function readContractsIndex(projectRoot) {
-  const cDir = join(projectRoot, 'contracts');
-  if (!existsSync(cDir)) return { exists: false, map: new Map() };
-  const map = new Map();
-  for (const e of readdirSync(cDir, { withFileTypes: true })) {
-    if (!e.isDirectory()) continue;
-    const r = readJsonStrict(join(cDir, e.name, 'contract.json'));
-    if (!r.ok || !r.value) continue;
-    const ids = new Set((Array.isArray(r.value.obligations) ? r.value.obligations : []).map((o) => o && o.id).filter(Boolean));
-    map.set(e.name, ids);
-  }
-  return { exists: true, map };
-}
 
 function blParseCheckedByRef(ref) {
   if (typeof ref !== 'string') return null;
@@ -273,7 +260,7 @@ export function evaluateBrickWiring(projectRoot, opts = {}) {
   if (opts.skipContractLookup) {
     return { exitCode: 0, skipped: true, issues: [], wired: [], pending: [], advisory: [], total: adapters.length, reason: '零契约模式已校验 checkedBy 语法并跳过契约判据挂靠查找' };
   }
-  const cIdx = readContractsIndex(projectRoot);
+  const cIdx = readContractsObligationIndex(projectRoot);
   if (!cIdx.exists || cIdx.map.size === 0) {
     return {
       exitCode: 3, issues: [], wired: [], pending: [], advisory: [], total: adapters.length,

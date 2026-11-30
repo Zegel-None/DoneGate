@@ -5,7 +5,6 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import vm from 'node:vm';
 import { describe, expect, it } from 'vitest';
 import {
   BUILTIN_CATALOG_PACK_SPECS, parseFlexibleDepsManifest,

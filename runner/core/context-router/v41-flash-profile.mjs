@@ -31,7 +31,7 @@ function v41BuildEffortDescriptor(role, canonicalRole, effort) {
 }
 
 export function resolveModelReasoningEffort(profileConfig = {}, role = 'implement') {
-  const byRole = { ...DEFAULT_V41_REASONING_EFFORT_BY_ROLE, ...(profileConfig?.reasoningEffortByRole || {}) };
+  const byRole = { ...DEFAULT_V41_REASONING_EFFORT_BY_ROLE, ...profileConfig?.reasoningEffortByRole };
   if (typeof role === 'number' && Number.isFinite(role)) {
     return v41BuildEffortDescriptor('custom', 'custom', v41ClampEffort(role, byRole.implement));
   }
@@ -47,7 +47,7 @@ export function lookupHarnessProfileConfig(thresholds, opts = {}) {
   const profiles = thresholds?.harnessProfiles || {};
   const exact = rawName ? profiles[rawName] : null;
   if (rawName === V41_FLASH_PROFILE_ID || V41_FLASH_MODEL_RE.test(rawName) || V41_FLASH_MODEL_RE.test(modelId)) {
-    return { harnessProfile: V41_FLASH_PROFILE_ID, prof: { ...DEFAULT_V41_FLASH_PROFILE, ...(profiles[V41_FLASH_PROFILE_ID] || exact || {}) }, isV41Flash: true };
+    return { harnessProfile: V41_FLASH_PROFILE_ID, prof: { ...DEFAULT_V41_FLASH_PROFILE, ...(profiles[V41_FLASH_PROFILE_ID] || exact) }, isV41Flash: true };
   }
   return (exact && typeof exact === 'object') ? { harnessProfile: rawName, prof: exact, isV41Flash: false } : { harnessProfile: null, prof: null, isV41Flash: false };
 }
@@ -67,7 +67,7 @@ export function enrichSubagentBudgetForProfile(baseBudget, lookup, opts = {}) {
   return {
     ...baseBudget, preserveReasoningWithTools, thinkingTokenBudget,
     reasoningEffort: effortAdvice.effort,
-    reasoningEffortByRole: { ...DEFAULT_V41_REASONING_EFFORT_BY_ROLE, ...(prof?.reasoningEffortByRole || {}) },
+    reasoningEffortByRole: { ...DEFAULT_V41_REASONING_EFFORT_BY_ROLE, ...prof?.reasoningEffortByRole },
     reasoningEffortAdvice: effortAdvice,
     kvCachePolicy: { lockStaticPrefixAtIndex0: true, appendOnlyTailUpdates: true, immutableMidSessionEffort: true, preserveReasoningWithTools },
     stallGuard: {

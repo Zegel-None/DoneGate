@@ -114,14 +114,14 @@ function buildCase(dir, variant) {
     mkdirSync(join(dir, 'contracts', id), { recursive: true });
     writeFileSync(
       join(dir, 'contracts', id, 'contract.json'),
-      JSON.stringify({ id, ...(extra || {}) }, null, 2)
+      JSON.stringify({ id, ...extra }, null, 2)
     );
   };
   const f = (name, obj) => {
     mkdirSync(join(dir, 'functions'), { recursive: true });
     writeFileSync(
       join(dir, 'functions', name + '.json'),
-      JSON.stringify({ id: name, source: src, ...(obj || {}) }, null, 2)
+      JSON.stringify({ id: name, source: src, ...obj }, null, 2)
     );
   };
   if (variant === 'good') {

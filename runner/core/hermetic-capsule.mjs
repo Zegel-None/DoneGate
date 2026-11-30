@@ -122,7 +122,7 @@ function hcapAddIntraFileImports(src, body, scopeSet, seedSet, closure) {
 }
 
 function computeIntraHopFocusClosure(scopeSet, rawByFile, seedSet, facadeFiles, domGraph) {
-  const closure = new Set([...seedSet]);
+  const closure = new Set(seedSet);
   if (seedSet.size === 0) return closure;
   for (const f of facadeFiles || []) {
     if (scopeSet.has(f)) closure.add(f);

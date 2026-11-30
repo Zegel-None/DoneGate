@@ -365,7 +365,7 @@ async function hrHandleWorkflowPackSaveRoute(req, res, cleanPath, root, hub) {
     links: Array.isArray(pack.links) ? pack.links : [], groups: Array.isArray(pack.groups) ? pack.groups : []
   };
   const st = readSavedWorkbenchState(root);
-  st.customPacks = { ...(st.customPacks || {}), [safeId]: normalized };
+  st.customPacks = { ...st.customPacks, [safeId]: normalized };
   st.updatedAt = new Date().toISOString();
   mkdirSync(join(root, '.donegate'), { recursive: true });
   writeFileSync(join(root, '.donegate', 'workbench-state.json'), JSON.stringify(st, null, 2) + '\n', 'utf8');
@@ -656,7 +656,7 @@ async function handleCanvasDepsAndDispatchRoutes(req, res, cleanPath, root, hub,
   }
   if (cleanPath === '/state' && req.method === 'POST') {
     const body = await readJsonBody(req);
-    const next = { ...readSavedWorkbenchState(root), ...(body || {}), updatedAt: new Date().toISOString() };
+    const next = { ...readSavedWorkbenchState(root), ...body, updatedAt: new Date().toISOString() };
     mkdirSync(join(root, '.donegate'), { recursive: true });
     writeFileSync(join(root, '.donegate', 'workbench-state.json'), JSON.stringify(next, null, 2) + '\n', 'utf8');
     hub.emit({ type: 'state_saved', updatedAt: next.updatedAt });

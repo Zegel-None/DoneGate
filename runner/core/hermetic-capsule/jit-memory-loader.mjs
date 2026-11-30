@@ -11,7 +11,7 @@ const DEFAULT_MEMORY_CATEGORY = 'convention';
 const MIN_LINE_NUMBER = 1;
 const HEADER_LINE_RESERVE = 3;
 const CATEGORY_SET = new Set(MEMORY_CATEGORIES);
-const CITATION_ANCHOR_RE = /(?:^|[\s(`\[])([A-Za-z0-9_.\-/\\]+\.[A-Za-z0-9]+):L?(\d+)(?:[-–]L?(\d+))?/g;
+const CITATION_ANCHOR_RE = /(?:^|[\s(`[])([A-Za-z0-9_.\-/\\]+\.[A-Za-z0-9]+):L?(\d+)(?:[-–]L?(\d+))?/g;
 
 const jmlNormPosix = (p) => String(p || '').trim().replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/+$/, '');
 const jmlIsWithin = (baseAbs, targetAbs) => {

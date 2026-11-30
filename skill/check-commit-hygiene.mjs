@@ -424,7 +424,7 @@ export function auditCommitDiff(projectRoot, opts = {}) {
   const diffR = spawnSync('git', gitArgs, { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
   if (diffR.status !== 0) return { exitCode: 3, fails: [`无法读取 git diff (${mode})：${diffR.stderr || ''}`], warnings: [], bypasses: [] };
 
-  const budgets = { ...loadHygieneBudgets(projectRoot), ...(opts.budgets || {}) };
+  const budgets = { ...loadHygieneBudgets(projectRoot), ...opts.budgets };
   const explicitProdFileCap = opts.budgets?.maxCommitFiles && !opts.budgets?.maxProdCommitFiles
     ? Number(opts.budgets.maxCommitFiles)
     : budgets.maxProdCommitFiles;

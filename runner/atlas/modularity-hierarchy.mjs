@@ -168,8 +168,8 @@ function computeSemanticAffinity(na, nb) {
 function buildCouplingMatrices(nodes) {
   const n = nodes.length;
   const idxById = new Map(nodes.map((nd, i) => [nd.id, i]));
-  const symW = Array.from({ length: n }, () => new Array(n).fill(0));
-  const dirW = Array.from({ length: n }, () => new Array(n).fill(0));
+  const symW = Array.from({ length: n }, () => Array.from({ length: n }, () => 0));
+  const dirW = Array.from({ length: n }, () => Array.from({ length: n }, () => 0));
   for (let i = 0; i < n; i++) {
     for (const tid of (nodes[i].nextIds || [])) {
       const j = idxById.get(tid);
@@ -240,7 +240,7 @@ function partitionByLouvainModularity(nodes, depth = 0) {
 
   const gamma = 1 + depth * 0.42;
   const commOf = nodes.map((_, i) => i);
-  const commSize = new Array(n).fill(1);
+  const commSize = Array.from({ length: n }, () => 1);
   const sigmaTot = [...deg];
 
   for (let pass = 0; pass < 16; pass++) {
@@ -421,8 +421,8 @@ function wireBoundaryPortMaps(srcRec, dstRec) {
 
 function computeQuotientWeights(groupRecords, dirW) {
   const k = groupRecords.length;
-  const qDir = Array.from({ length: k }, () => new Array(k).fill(0));
-  const strength = new Array(k).fill(0);
+  const qDir = Array.from({ length: k }, () => Array.from({ length: k }, () => 0));
+  const strength = Array.from({ length: k }, () => 0);
   for (let a = 0; a < k; a++) {
     for (let b = a + 1; b < k; b++) {
       let fab = 0;

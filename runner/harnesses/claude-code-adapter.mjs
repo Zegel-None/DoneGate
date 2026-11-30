@@ -57,7 +57,7 @@ export const claudeCodeHarnessAdapter = validateHarnessAdapter({
     const fullMcp = Boolean(ctx.fullMcp);
     mkdirSync(info.claudeDir, { recursive: true });
     const dgServer = buildAntigravityMcpConfig({ donegateRoot, fullMcp }).mcpServers.governance;
-    const nextMcp = { ...info.mcpRes.value, mcpServers: { ...(info.mcpRes.value.mcpServers || {}), donegate: dgServer } };
+    const nextMcp = { ...info.mcpRes.value, mcpServers: { ...info.mcpRes.value.mcpServers, donegate: dgServer } };
     writeFileSync(join(rootDir, '.mcp.json'), JSON.stringify(nextMcp, null, 2) + '\n', 'utf8');
     syncManagedHooksConfig({ jsonFilePath: join(info.claudeDir, 'settings.json'), guardPath: join(info.claudeDir, 'hooks', 'donegate-guard.mjs'), donegateRoot, host: 'claude-code', postMatcher: 'Write|Edit|MultiEdit', withHooks });
     const skills = installHarnessSkills(donegateRoot, join(info.claudeDir, 'skills'), info.claudeDir);
@@ -68,7 +68,7 @@ export const claudeCodeHarnessAdapter = validateHarnessAdapter({
     const info = inspectClaude(rootDir);
     if (info.mcpRes.exists && !info.mcpRes.error) {
       const next = { ...info.mcpRes.value };
-      const rest = { ...(next.mcpServers || {}) };
+      const rest = { ...next.mcpServers };
       delete rest.donegate;
       if (Object.keys(rest).length > 0) next.mcpServers = rest;
       else delete next.mcpServers;

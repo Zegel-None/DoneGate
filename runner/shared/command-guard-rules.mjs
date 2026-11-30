@@ -205,7 +205,7 @@ function cgrClassifyDangerousSink(tokens) {
   if (!CGR_RUNTIMES.has(bin) && !CGR_SHELL_BINS.has(bin)) return null;
   const tail = tokens.slice(start + 1).map((t) => t.unquoted.toLowerCase());
   if (bin === 'deno' && tail.includes('eval')) return 'deno eval';
-  const hitFlag = tail.find((f) => CGR_INLINE_EVAL_FLAGS.has(f) || /^--eval=/.test(f));
+  const hitFlag = tail.find((f) => CGR_INLINE_EVAL_FLAGS.has(f) || f.startsWith('--eval='));
   return hitFlag ? `${bin} ${hitFlag.startsWith('--eval=') ? '--eval' : hitFlag}` : null;
 }
 

@@ -563,7 +563,7 @@ export async function installSharedPoolBinaryDep(projectRoot, spec = {}) {
   }
   let repoResult = null;
   if (spec.tarballUrl || spec.cloneRepoSnapshot) {
-    repoResult = await provisionCleanRepoSnapshot({ id: depId, repo: spec.repoSlug, ref: spec.tag || spec.version, tarballUrl: spec.tarballUrl, repoDir: join(skel.reposDir, sanitizePoolId(depId)), archivePath: join(skel.distsDir, `${depId}-src.tar.gz`), ...(spec.repoOpts || {}) });
+    repoResult = await provisionCleanRepoSnapshot({ id: depId, repo: spec.repoSlug, ref: spec.tag || spec.version, tarballUrl: spec.tarballUrl, repoDir: join(skel.reposDir, sanitizePoolId(depId)), archivePath: join(skel.distsDir, `${depId}-src.tar.gz`), ...spec.repoOpts });
   }
   const launchers = writeSharedPoolLaunchers(root, { ...spec, id: depId, binName });
   const verification = spec.skipVerify === true ? { ok: true, exitCode: 0, command: `${launchers.relBin} --version`, output: 'skip-verify' } : verifySharedPoolLauncher(root, { ...spec, id: depId, binName });

@@ -1,0 +1,52 @@
+{
+  "说明": "工具能力清单：zizmor (Rust) GitHub Actions 工作流模板注入、未锁定 Action SHA 与凭证泄露静态安全审计器。",
+  "tool": "zizmor",
+  "registryId": "zizmor@stage4",
+  "role": "soft",
+  "stage": 4,
+  "observables": [
+    {
+      "id": "errorCount",
+      "from": "errorCount",
+      "kind": "count",
+      "assertableAs": [
+        "zero"
+      ],
+      "wired": false,
+      "reason": "由默认治理流 dg-pre-commit 在存在 .github/workflows 且安装 zizmor 时自动拦截中高危供应链与注入风险",
+      "note": "中高危工作流供应链与注入风险总数"
+    },
+    {
+      "id": "warningCount",
+      "from": "warningCount",
+      "kind": "count",
+      "assertableAs": [
+        "max"
+      ],
+      "wired": false,
+      "reason": "低危提示项不直接阻断提交",
+      "note": "低危与建议级提示总数"
+    },
+    {
+      "id": "byIdent",
+      "from": "byIdent",
+      "kind": "map",
+      "assertableAs": [
+        "max"
+      ],
+      "wired": false,
+      "reason": "按审计规则标识聚合分布",
+      "note": "按规则 ident 统计命中次数"
+    }
+  ],
+  "requiresProject": [
+    "含 .github/workflows/*.yml 的仓库"
+  ],
+  "blindSpots": [
+    "离线静态模式仅审计工作流 YAML 结构、表达式注入与 SHA 锁定，不校验远端第三方仓库源码内部逻辑或运行期容器网络逃逸"
+  ],
+  "disposition": {
+    "state": "advisory",
+    "reason": "与 actionlint 组成 CI 工作流互补覆盖族（actionlint 管语法类型、zizmor 管供应链与注入安全），在 dg-pre-commit 中按环境自动探测激活。"
+  }
+}

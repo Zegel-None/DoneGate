@@ -272,6 +272,14 @@
       "actionsChanged": 0,
       "note": "advisory（Shell 与 .githooks 脚本静态检查器，由默认治理流 dg-pre-commit 按需激活，接受 3 批硬淘汰考核）",
       "ecosystem": "core"
+    },
+    {
+      "brick": "zizmor",
+      "registryId": "zizmor@stage4",
+      "wiredAtBatch": 3,
+      "actionsChanged": 0,
+      "note": "advisory（检出 donegate-ci.yml 9 处未锁定 SHA 与 2 处 checkout 凭证持久化风险并驱动加固；与 actionlint 组成 CI 工作流互补覆盖族）",
+      "ecosystem": "core"
     }
   ]
 }

@@ -78,9 +78,9 @@ function updateProfileManifestBundles(profileDir, bundleName, enable) {
     const next = enable
       ? (prev.includes(bundleName) ? prev : [...prev, bundleName])
       : prev.filter((item) => item !== bundleName && item !== 'dsh-donegate');
-    manifest.dsh = { ...(manifest.dsh || {}), profile: { ...(manifest?.dsh?.profile || {}), bundles: next } };
+    manifest.dsh = { ...manifest.dsh, profile: { ...manifest?.dsh?.profile, bundles: next } };
     if (enable) {
-      manifest.dependencies = { ...(manifest.dependencies || {}), [bundleName]: '0.4.0' };
+      manifest.dependencies = { ...manifest.dependencies, [bundleName]: '0.4.0' };
     } else if (manifest.dependencies) {
       delete manifest.dependencies[bundleName];
       delete manifest.dependencies['dsh-donegate'];

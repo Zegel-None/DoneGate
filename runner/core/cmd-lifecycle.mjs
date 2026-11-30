@@ -259,7 +259,7 @@ export function cmdContractPromote(projectRoot, opts) {
     ...contract,
     track: 'delivery',
     provisional: false,
-    exploreMeta: { ...(contract.exploreMeta || {}), promotedAt: new Date().toISOString(), promotedBy: opts.by.trim() }
+    exploreMeta: { ...contract.exploreMeta, promotedAt: new Date().toISOString(), promotedBy: opts.by.trim() }
   };
   const schemaErrs = validateContractSchema(candidate, { full: true }).filter((e) => !/\/obligations\/\d+\/(?:frozenHash|signedBy):/.test(e));
   if (schemaErrs.length > 0) {

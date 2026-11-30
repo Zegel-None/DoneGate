@@ -15,6 +15,7 @@
 import { readFileSync, existsSync, readdirSync, mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { join, resolve, basename } from 'node:path';
 import { tmpdir } from 'node:os';
+import { parseSkillFrontmatter } from './io.mjs';
 
 const argv = process.argv.slice(2);
 const rootIdx = argv.indexOf('--root');
@@ -22,26 +23,13 @@ const ROOT = resolve(rootIdx >= 0 ? argv[rootIdx + 1] : '.');
 // 发布物里三个技能的名字是固定的：写在常量里，免得「目录改名了但这里没改」也悄悄放过
 const EXPECTED = ['donegate', 'donegate-judge', 'donegate-forge'];
 
-const parseFrontmatter = (text) => {
-  if (!text.startsWith('---\n') && !text.startsWith('---\r\n')) return { error: '首行不是 `---`（可能是 BOM、空行或注释开头）' };
-  const m = text.match(/^---\r?\n([\s\S]*?)\r?\n---[ \t]*\r?\n/);
-  if (!m) return { error: '找不到结束分隔（必须恰好整行三个连字符）' };
-  const fm = {};
-  for (const line of m[1].split(/\r?\n/)) {
-    if (!line.trim() || line.trim().startsWith('#')) continue;
-    const km = line.match(/^([A-Za-z0-9_-]+)\s*:\s*(.*)$/);
-    if (!km) continue;
-    fm[km[1]] = km[2];
-  }
-  return { fm, body: text.slice(m[0].length) };
-};
 
 const checkSkill = (dir) => {
   const name = basename(dir);
   const file = join(dir, 'SKILL.md');
   const problems = [];
   if (!existsSync(file)) return ['缺 SKILL.md'];
-  const r = parseFrontmatter(readFileSync(file, 'utf8'));
+  const r = parseSkillFrontmatter(readFileSync(file, 'utf8'));
   if (r.error) return [r.error];
   const { fm, body } = r;
   if (!fm.name) problems.push('frontmatter 缺 name');

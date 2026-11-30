@@ -240,7 +240,7 @@ async function campRunComponentWithRatchet(ctx, comp, binding, effectiveCwd, sub
 }
 
 async function runSingleCampaignComponent(ctx, comp) {
-  const { root, hub, campaignId, workCwd, existing, bindingsByNode, spec, hooks, executionPlan, approvedOperatorNodes, activeProxyUrl } = ctx;
+  const { root, hub, campaignId, workCwd, existing, bindingsByNode, executionPlan, approvedOperatorNodes } = ctx;
   const nodeExec = executionPlan?.nodeExecutionModes?.[comp.id] || { sandbox: 'worktree', resourceLocks: [], preFlightPlug: null, requiresOperatorGate: false };
   const effectiveCwd = nodeExec.sandbox === 'host-local' ? root : workCwd;
   if (nodeExec.requiresOperatorGate && !approvedOperatorNodes.has(comp.id)) {
@@ -309,9 +309,9 @@ function campInitRunState(root, hub, spec, hooks, existing, inputs) {
   const wtInfo = (spec.useWorktreeSandbox !== false && !allHostLocal) ? prepareAutopilotWorktree(root, campaignId) : { ok: false };
   const workCwd = wtInfo.ok ? wtInfo.worktreePath : root;
   const bindingsByNode = {
-    ...(readSavedWorkbenchState(root).componentWorkflows || {}),
-    ...(existing?.componentWorkflows || {}),
-    ...(spec.componentWorkflows || {})
+    ...readSavedWorkbenchState(root).componentWorkflows,
+    ...existing?.componentWorkflows,
+    ...spec.componentWorkflows
   };
   return {
     root, hub, campaignId, rawNodes, rawLinks, ordered, orderedIds: ordered.map((x) => x.id),

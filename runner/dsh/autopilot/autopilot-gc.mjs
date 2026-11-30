@@ -6,7 +6,7 @@ import { evaluateGateRuleUnhelpfulLedger } from './trust-ladder.mjs';
 
 const CHECK_TIMEOUT_MS = 60_000;
 const MAX_HEADLINE_LEN = 180;
-const MEMORY_CITATION_RE = /(?:^|[\s(`\[])([A-Za-z0-9_.\-/\\]+\.(?:mjs|cjs|js|ts|tsx|jsx|json|md)):L?(\d+)(?:[-–]L?(\d+))?/g;
+const MEMORY_CITATION_RE = /(?:^|[\s(`[])([A-Za-z0-9_.\-/\\]+\.(?:mjs|cjs|js|ts|tsx|jsx|json|md)):L?(\d+)(?:[-–]L?(\d+))?/g;
 
 export const AGC_CHECKS = [
   { id: 'symbols', label: '符号与重复函数门禁', script: 'skill/check-symbols.mjs', args: ['--gate'], requireFile: 'skill/symbols-baseline.json' },

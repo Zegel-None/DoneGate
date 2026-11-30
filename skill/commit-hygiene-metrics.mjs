@@ -221,7 +221,7 @@ export function countEffectiveCodeLines(text, opts = {}) {
   if (opts?.lang === 'python' || /\.py$/i.test(String(opts?.filePath || ''))) {
     return hyCountEffectivePythonLines(rawLines);
   }
-  const lineEffective = new Array(n).fill(false), plainCodeLine = new Array(n).fill(false), foldedLines = new Set();
+  const lineEffective = Array.from({ length: n }, () => false), plainCodeLine = Array.from({ length: n }, () => false), foldedLines = new Set();
   const fnSpans = [], modeStack = [], st = { inBlockComment: false, jsBraceDepth: 0, curFn: null };
   let effectiveLines = 0;
 

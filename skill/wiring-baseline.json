@@ -133,6 +133,11 @@
       "id": "shellcheck@stage4",
       "tool": "shellcheck",
       "reason": "供装有 shellcheck 的项目在 dg-pre-commit 默认流中检查 .githooks 与 .sh 脚本，不强制裸机预装外部二进制。"
+    },
+    {
+      "id": "zizmor@stage4",
+      "tool": "zizmor",
+      "reason": "与 actionlint 组成 CI 工作流互补覆盖族，在装有 zizmor 且存在 .github/workflows 时于默认治理流 dg-pre-commit 自动探测激活，不强制裸机预装外部二进制。"
     }
   ]
 }

@@ -25,11 +25,36 @@
         "blockEmptyCatch": true
       },
       "configSchema": [
-        { "key": "maxProdCommitFiles", "label": "单次提交最多修改生产文件数", "type": "number", "min": 2, "max": 20, "default": 6 },
-        { "key": "maxCommitCodeLines", "label": "单次提交净增代码硬上限", "type": "number", "min": 150, "max": 1200, "default": 450 },
-        { "key": "blockEmptyCatch", "label": "拦截吞异常的空 catch", "type": "boolean", "default": true }
+        {
+          "key": "maxProdCommitFiles",
+          "label": "单次提交最多修改生产文件数",
+          "type": "number",
+          "min": 2,
+          "max": 20,
+          "default": 6
+        },
+        {
+          "key": "maxCommitCodeLines",
+          "label": "单次提交净增代码硬上限",
+          "type": "number",
+          "min": 150,
+          "max": 1200,
+          "default": 450
+        },
+        {
+          "key": "blockEmptyCatch",
+          "label": "拦截吞异常的空 catch",
+          "type": "boolean",
+          "default": true
+        }
       ],
-      "exec": { "kind": "builtin_gate", "scriptRel": "skill/check-commit-hygiene.mjs", "args": ["--audit-repo"] }
+      "exec": {
+        "kind": "builtin_gate",
+        "scriptRel": "skill/check-commit-hygiene.mjs",
+        "args": [
+          "--audit-repo"
+        ]
+      }
     },
     {
       "id": "pc-module-integrity",
@@ -42,11 +67,22 @@
       "x": 360,
       "y": 90,
       "w": 265,
-      "config": { "checkCaseSensitivity": true },
+      "config": {
+        "checkCaseSensitivity": true
+      },
       "configSchema": [
-        { "key": "checkCaseSensitivity", "label": "检查跨平台文件名大小写一致", "type": "boolean", "default": true }
+        {
+          "key": "checkCaseSensitivity",
+          "label": "检查跨平台文件名大小写一致",
+          "type": "boolean",
+          "default": true
+        }
       ],
-      "exec": { "kind": "builtin_gate", "scriptRel": "skill/check-module-integrity.mjs", "args": [] }
+      "exec": {
+        "kind": "builtin_gate",
+        "scriptRel": "skill/check-module-integrity.mjs",
+        "args": []
+      }
     },
     {
       "id": "pc-doc-budgets",
@@ -65,11 +101,36 @@
         "maxParagraphLines": 14
       },
       "configSchema": [
-        { "key": "rootAgentsMaxBytes", "label": "根 AGENTS.md 字节上限", "type": "number", "min": 2048, "max": 32768, "default": 8192 },
-        { "key": "rootAgentsMaxLines", "label": "根 AGENTS.md 行数上限", "type": "number", "min": 40, "max": 300, "default": 130 },
-        { "key": "maxParagraphLines", "label": "单段落连续行数上限", "type": "number", "min": 6, "max": 30, "default": 14 }
+        {
+          "key": "rootAgentsMaxBytes",
+          "label": "根 AGENTS.md 字节上限",
+          "type": "number",
+          "min": 2048,
+          "max": 32768,
+          "default": 8192
+        },
+        {
+          "key": "rootAgentsMaxLines",
+          "label": "根 AGENTS.md 行数上限",
+          "type": "number",
+          "min": 40,
+          "max": 300,
+          "default": 130
+        },
+        {
+          "key": "maxParagraphLines",
+          "label": "单段落连续行数上限",
+          "type": "number",
+          "min": 6,
+          "max": 30,
+          "default": 14
+        }
       ],
-      "exec": { "kind": "builtin_gate", "scriptRel": "skill/check-doc-budgets.mjs", "args": [] }
+      "exec": {
+        "kind": "builtin_gate",
+        "scriptRel": "skill/check-doc-budgets.mjs",
+        "args": []
+      }
     },
     {
       "id": "pc-decisions-inv13",
@@ -78,17 +139,30 @@
       "tier": "integrity",
       "slot": "gate:decisions",
       "activeBrick": "builtin-decisions",
-      "requires": ["hasDecisions"],
+      "requires": [
+        "hasDecisions"
+      ],
       "onMissing": "skip",
       "bypassed": false,
       "x": 980,
       "y": 90,
       "w": 265,
-      "config": { "enforceFiveSections": true },
+      "config": {
+        "enforceFiveSections": true
+      },
       "configSchema": [
-        { "key": "enforceFiveSections", "label": "新增决策必须写齐五段结构", "type": "boolean", "default": true }
+        {
+          "key": "enforceFiveSections",
+          "label": "新增决策必须写齐五段结构",
+          "type": "boolean",
+          "default": true
+        }
       ],
-      "exec": { "kind": "builtin_gate", "scriptRel": "skill/check-decisions.mjs", "args": [] }
+      "exec": {
+        "kind": "builtin_gate",
+        "scriptRel": "skill/check-decisions.mjs",
+        "args": []
+      }
     },
     {
       "id": "pc-symbols-gate",
@@ -97,17 +171,33 @@
       "tier": "optional",
       "slot": "gate:symbols",
       "activeBrick": "builtin-symbols",
-      "requires": ["hasSymbolsBaseline"],
+      "requires": [
+        "hasSymbolsBaseline"
+      ],
       "onMissing": "skip",
       "bypassed": false,
       "x": 670,
       "y": 250,
       "w": 265,
-      "config": { "strictGate": true },
+      "config": {
+        "strictGate": true
+      },
       "configSchema": [
-        { "key": "strictGate", "label": "禁止新增重复函数", "type": "boolean", "default": true }
+        {
+          "key": "strictGate",
+          "label": "禁止新增重复函数",
+          "type": "boolean",
+          "default": true
+        }
       ],
-      "exec": { "kind": "builtin_gate", "scriptRel": "skill/check-symbols.mjs", "args": ["--gate"], "requireFile": "skill/symbols-baseline.json" }
+      "exec": {
+        "kind": "builtin_gate",
+        "scriptRel": "skill/check-symbols.mjs",
+        "args": [
+          "--gate"
+        ],
+        "requireFile": "skill/symbols-baseline.json"
+      }
     },
     {
       "id": "pc-py-complexipy",
@@ -116,17 +206,33 @@
       "tier": "recommended",
       "slot": "gate:py-complexity",
       "activeBrick": "adp-complexipy",
-      "requires": ["hasPython"],
+      "requires": [
+        "hasPython"
+      ],
       "onMissing": "skip",
       "bypassed": false,
       "x": 50,
       "y": 250,
       "w": 265,
-      "config": { "maxComplexity": 25 },
+      "config": {
+        "maxComplexity": 25
+      },
       "configSchema": [
-        { "key": "maxComplexity", "label": "Python 单函数认知复杂度硬顶", "type": "number", "min": 10, "max": 40, "default": 25 }
+        {
+          "key": "maxComplexity",
+          "label": "Python 单函数认知复杂度硬顶",
+          "type": "number",
+          "min": 10,
+          "max": 40,
+          "default": 25
+        }
       ],
-      "exec": { "kind": "adapter_node", "tool": "complexipy", "entryRel": "skill/adapters/complexipy-check.mjs", "registryId": "complexipy@stage4" }
+      "exec": {
+        "kind": "adapter_node",
+        "tool": "complexipy",
+        "entryRel": "skill/adapters/complexipy-check.mjs",
+        "registryId": "complexipy@stage4"
+      }
     },
     {
       "id": "pc-py-types",
@@ -135,15 +241,24 @@
       "tier": "optional",
       "slot": "gate:py-types",
       "activeBrick": "adp-ty",
-      "requires": ["hasPython"],
+      "requires": [
+        "hasPython"
+      ],
       "onMissing": "skip",
       "bypassed": false,
       "x": 360,
       "y": 250,
       "w": 265,
-      "config": { "target": "." },
+      "config": {
+        "target": "."
+      },
       "configSchema": [],
-      "exec": { "kind": "adapter_node", "tool": "ty", "entryRel": "skill/adapters/ty-check.mjs", "registryId": "ty@stage4" }
+      "exec": {
+        "kind": "adapter_node",
+        "tool": "ty",
+        "entryRel": "skill/adapters/ty-check.mjs",
+        "registryId": "ty@stage4"
+      }
     },
     {
       "id": "pc-arch-depcruise",
@@ -152,15 +267,26 @@
       "tier": "recommended",
       "slot": "gate:arch-boundary",
       "activeBrick": "adp-depcruise",
-      "requires": ["hasDepcruiseConfig", "hasDepcruise"],
+      "requires": [
+        "hasDepcruiseConfig",
+        "hasDepcruise"
+      ],
       "onMissing": "skip",
       "bypassed": false,
       "x": 980,
       "y": 250,
       "w": 265,
-      "config": { "target": "." },
+      "config": {
+        "target": "."
+      },
       "configSchema": [],
-      "exec": { "kind": "adapter_node", "tool": "depcruise", "entryRel": "skill/adapters/depcruise-arch.mjs", "registryId": "depcruise@stage4", "obligationId": "depcruise-no-violations" }
+      "exec": {
+        "kind": "adapter_node",
+        "tool": "depcruise",
+        "entryRel": "skill/adapters/depcruise-arch.mjs",
+        "registryId": "depcruise@stage4",
+        "obligationId": "depcruise-no-violations"
+      }
     },
     {
       "id": "pc-shellcheck",
@@ -169,7 +295,10 @@
       "tier": "optional",
       "slot": "gate:shell-lint",
       "activeBrick": "adp-shellcheck",
-      "requires": ["hasShellScripts", "hasShellcheck"],
+      "requires": [
+        "hasShellScripts",
+        "hasShellcheck"
+      ],
       "onMissing": "skip",
       "bypassed": false,
       "x": 1290,
@@ -177,17 +306,110 @@
       "w": 265,
       "config": {},
       "configSchema": [],
-      "exec": { "kind": "adapter_node", "tool": "shellcheck", "entryRel": "skill/adapters/shellcheck-lint.mjs", "registryId": "shellcheck@stage4" }
+      "exec": {
+        "kind": "adapter_node",
+        "tool": "shellcheck",
+        "entryRel": "skill/adapters/shellcheck-lint.mjs",
+        "registryId": "shellcheck@stage4"
+      }
+    },
+    {
+      "id": "pc-zizmor-ci",
+      "title": "CI 工作流供应链安全 (Zizmor)",
+      "tip": "含 .github/workflows 且安装 zizmor 时自动激活：拦截模板注入、未锁定 Action SHA 与凭证持久化风险",
+      "tier": "optional",
+      "slot": "gate:ci-security",
+      "activeBrick": "adp-zizmor",
+      "requires": [
+        "hasZizmor"
+      ],
+      "onMissing": "skip",
+      "bypassed": false,
+      "x": 1550,
+      "y": 250,
+      "w": 265,
+      "config": {},
+      "configSchema": [],
+      "exec": {
+        "kind": "adapter_node",
+        "tool": "zizmor",
+        "entryRel": "skill/adapters/zizmor-audit.mjs",
+        "registryId": "zizmor@stage4"
+      }
     }
   ],
   "links": [
-    { "id": "lk-pc-1", "fromNode": "pc-commit-hygiene", "fromSlot": "out", "toNode": "pc-module-integrity", "toSlot": "in", "type": "SIGNAL" },
-    { "id": "lk-pc-2", "fromNode": "pc-module-integrity", "fromSlot": "out", "toNode": "pc-doc-budgets", "toSlot": "in", "type": "SIGNAL" },
-    { "id": "lk-pc-3", "fromNode": "pc-doc-budgets", "fromSlot": "out", "toNode": "pc-decisions-inv13", "toSlot": "in", "type": "SIGNAL" },
-    { "id": "lk-pc-4", "fromNode": "pc-decisions-inv13", "fromSlot": "out", "toNode": "pc-symbols-gate", "toSlot": "in", "type": "SIGNAL" },
-    { "id": "lk-pc-5", "fromNode": "pc-commit-hygiene", "fromSlot": "out", "toNode": "pc-py-complexipy", "toSlot": "in", "type": "SIGNAL" },
-    { "id": "lk-pc-6", "fromNode": "pc-py-complexipy", "fromSlot": "out", "toNode": "pc-py-types", "toSlot": "in", "type": "SIGNAL" },
-    { "id": "lk-pc-7", "fromNode": "pc-module-integrity", "fromSlot": "out", "toNode": "pc-arch-depcruise", "toSlot": "in", "type": "SIGNAL" },
-    { "id": "lk-pc-8", "fromNode": "pc-arch-depcruise", "fromSlot": "out", "toNode": "pc-shellcheck", "toSlot": "in", "type": "SIGNAL" }
+    {
+      "id": "lk-pc-1",
+      "fromNode": "pc-commit-hygiene",
+      "fromSlot": "out",
+      "toNode": "pc-module-integrity",
+      "toSlot": "in",
+      "type": "SIGNAL"
+    },
+    {
+      "id": "lk-pc-2",
+      "fromNode": "pc-module-integrity",
+      "fromSlot": "out",
+      "toNode": "pc-doc-budgets",
+      "toSlot": "in",
+      "type": "SIGNAL"
+    },
+    {
+      "id": "lk-pc-3",
+      "fromNode": "pc-doc-budgets",
+      "fromSlot": "out",
+      "toNode": "pc-decisions-inv13",
+      "toSlot": "in",
+      "type": "SIGNAL"
+    },
+    {
+      "id": "lk-pc-4",
+      "fromNode": "pc-decisions-inv13",
+      "fromSlot": "out",
+      "toNode": "pc-symbols-gate",
+      "toSlot": "in",
+      "type": "SIGNAL"
+    },
+    {
+      "id": "lk-pc-5",
+      "fromNode": "pc-commit-hygiene",
+      "fromSlot": "out",
+      "toNode": "pc-py-complexipy",
+      "toSlot": "in",
+      "type": "SIGNAL"
+    },
+    {
+      "id": "lk-pc-6",
+      "fromNode": "pc-py-complexipy",
+      "fromSlot": "out",
+      "toNode": "pc-py-types",
+      "toSlot": "in",
+      "type": "SIGNAL"
+    },
+    {
+      "id": "lk-pc-7",
+      "fromNode": "pc-module-integrity",
+      "fromSlot": "out",
+      "toNode": "pc-arch-depcruise",
+      "toSlot": "in",
+      "type": "SIGNAL"
+    },
+    {
+      "id": "lk-pc-8",
+      "fromNode": "pc-arch-depcruise",
+      "fromSlot": "out",
+      "toNode": "pc-shellcheck",
+      "toSlot": "in",
+      "type": "SIGNAL"
+    },
+    {
+      "id": "lk-pc-9",
+      "fromNode": "pc-shellcheck",
+      "fromSlot": "out",
+      "toNode": "pc-zizmor-ci",
+      "toSlot": "in",
+      "type": "SIGNAL"
+    }
   ]
 }

@@ -270,7 +270,7 @@ function hydWbCompareDfsOrder(a, b) {
 
 function hydWbDfsPruneCycle(u, nextUnitMap, rootIds, color) {
   color.set(u, 1);
-  for (const v of [...(nextUnitMap.get(u) || [])]) {
+  for (const v of Array.from(nextUnitMap.get(u) || [])) {
     if (rootIds.has(v) || color.get(v) === 1) nextUnitMap.get(u).delete(v);
     else if (!color.get(v)) hydWbDfsPruneCycle(v, nextUnitMap, rootIds, color);
   }
@@ -629,7 +629,7 @@ function loadDeclarativeWorkflowPacks(projectRoot) {
 
 export function hydrateWorkbenchData(projectRoot, baseAtlas) {
   const savedState = readSavedWorkbenchState(projectRoot);
-  savedState.customPacks = { ...loadDeclarativeWorkflowPacks(projectRoot), ...(savedState.customPacks || {}) };
+  savedState.customPacks = { ...loadDeclarativeWorkflowPacks(projectRoot), ...savedState.customPacks };
   const hostSandbox = buildHostSandboxFromAtlas(baseAtlas, savedState, projectRoot);
   const siblingSandboxes = scanSiblingWorkspaces(projectRoot);
   const registeredTemplates = loadRegisteredAdapterTemplates(projectRoot);

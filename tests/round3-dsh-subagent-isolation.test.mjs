@@ -1,5 +1,5 @@
 // 第三轮子代理会话界面隔离与移除冗余 UI 看板路由防回潮单测
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';

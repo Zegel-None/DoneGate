@@ -31,7 +31,7 @@ export const sortKeysDeep = (v) => {
  * 为什么**不**排除 `scopeAck`：G-10 定的是「先取裁方确认 → 算哈希 → 签字」，确认属于内容。
  */
 export const frozenHashOf = (obligation) => {
-  const { frozenHash, teeth, signedBy, ...rest } = obligation || {};
+  const { frozenHash: _frozenHash, teeth: _teeth, signedBy: _signedBy, ...rest } = obligation || {};
   return sha256(JSON.stringify(sortKeysDeep(rest)));
 };
 

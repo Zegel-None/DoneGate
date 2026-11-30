@@ -209,7 +209,7 @@ export function recordFileVerified(projectRoot, conversationId, relPath) {
   if (!normRel || !existsSync(abs)) return null;
   const digest = sha256(readFileSync(abs));
   const cur = loadTurnState(rootAbs, conversationId) || captureTurnBaseline(rootAbs, conversationId);
-  cur.verifiedHashes = { ...(cur.verifiedHashes || {}), [normRel]: digest };
+  cur.verifiedHashes = { ...cur.verifiedHashes, [normRel]: digest };
   return tdsSaveTurnState(rootAbs, conversationId, cur);
 }
 
@@ -233,7 +233,7 @@ export function finishTurnCleanly(projectRoot, conversationId = 'default', verif
   const rootAbs = resolve(projectRoot);
   const cur = loadTurnState(rootAbs, conversationId);
   if (!cur) return;
-  const verifiedHashes = { ...(cur.verifiedHashes || {}) };
+  const verifiedHashes = { ...cur.verifiedHashes };
   for (const rel of verifiedRels) {
     const abs = join(rootAbs, rel);
     if (existsSync(abs)) {

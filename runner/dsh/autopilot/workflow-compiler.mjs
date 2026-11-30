@@ -42,7 +42,8 @@ export const GOVERNANCE_SEAM_CATALOG = Object.freeze({
   'gate:py-complexity': ['adp-complexipy', 'adp-fuck-u-code'],
   'gate:py-types': ['adp-ty', 'adp-pyright'],
   'gate:py-test': ['adp-pytest'],
-  'gate:py-arch': ['adp-import-linter']
+  'gate:py-arch': ['adp-import-linter'],
+  'gate:ci-security': ['adp-zizmor']
 });
 
 export const WFC_BRICK_EXEC_MAP = Object.freeze({
@@ -192,6 +193,7 @@ export function wfcProbeEnvCoeffects(projectRoot) {
     hasDepcruise: wfcProbeBinFast(root, 'depcruise'),
     hasShellScripts,
     hasShellcheck: hasShellScripts && wfcProbeBinFast(root, 'shellcheck'),
+    hasZizmor: existsSync(join(root, '.github', 'workflows')) && wfcProbeBinFast(root, 'zizmor'),
     hasPython,
     hasPyVenv,
     hasRuff: hasPython && wfcProbeBinFast(root, 'ruff'),
@@ -269,7 +271,7 @@ function wfcApplyNodeOverlay(baseNode, overlay, coeffects, overrideDiff) {
   const tier = baseNode.tier || 'recommended';
   const node = {
     ...baseNode,
-    config: { ...(baseNode.config || {}) },
+    config: { ...baseNode.config },
     tier,
     mode: (baseNode.mode === 'observe' && tier !== 'integrity') ? 'observe' : 'enforce'
   };
@@ -445,10 +447,10 @@ export function wfcSaveProjectOverlay(projectRoot, flowId, patch = {}, opts = {}
     updatedAt: nowIso,
     confirmedByHuman: true,
     seenNodeIds: baseDoc.nodes.map((n) => n.id),
-    toggleNodes: wfcNormalizeToggleNodes(baseDoc, { ...(prev.toggleNodes || {}), ...(patch.toggleNodes || {}) }, nowIso),
-    patchMode: { ...(prev.patchMode || {}), ...(patch.patchMode || {}) },
-    patchConfig: { ...(prev.patchConfig || {}), ...(patch.patchConfig || {}) },
-    swapBrick: { ...(prev.swapBrick || {}), ...(patch.swapBrick || {}) },
+    toggleNodes: wfcNormalizeToggleNodes(baseDoc, { ...prev.toggleNodes, ...patch.toggleNodes }, nowIso),
+    patchMode: { ...prev.patchMode, ...patch.patchMode },
+    patchConfig: { ...prev.patchConfig, ...patch.patchConfig },
+    swapBrick: { ...prev.swapBrick, ...patch.swapBrick },
     insertNodes: Array.isArray(patch.insertNodes) ? wfcSanitizeInsertNodes(patch.insertNodes) : wfcSanitizeInsertNodes(prev.insertNodes || []),
     patchLinks: Array.isArray(patch.patchLinks) ? patch.patchLinks : (prev.patchLinks || [])
   };
@@ -473,10 +475,10 @@ export function wfcCreateProposal(projectRoot, flowId, patch = {}, opts = {}) {
   const previewOverlay = {
     ...prev,
     flowId: baseDoc.id,
-    toggleNodes: wfcNormalizeToggleNodes(baseDoc, { ...(prev.toggleNodes || {}), ...(safePatch.toggleNodes || {}) }, nowIso),
-    patchMode: { ...(prev.patchMode || {}), ...(safePatch.patchMode || {}) },
-    patchConfig: { ...(prev.patchConfig || {}), ...(safePatch.patchConfig || {}) },
-    swapBrick: { ...(prev.swapBrick || {}), ...(safePatch.swapBrick || {}) },
+    toggleNodes: wfcNormalizeToggleNodes(baseDoc, { ...prev.toggleNodes, ...safePatch.toggleNodes }, nowIso),
+    patchMode: { ...prev.patchMode, ...safePatch.patchMode },
+    patchConfig: { ...prev.patchConfig, ...safePatch.patchConfig },
+    swapBrick: { ...prev.swapBrick, ...safePatch.swapBrick },
     insertNodes: Array.isArray(safePatch.insertNodes) ? safePatch.insertNodes : wfcSanitizeInsertNodes(prev.insertNodes || []),
     patchLinks: Array.isArray(safePatch.patchLinks) ? safePatch.patchLinks : (prev.patchLinks || [])
   };

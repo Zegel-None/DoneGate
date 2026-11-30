@@ -95,7 +95,7 @@
 - **独立工具舱共享依赖池（`workflows/.deps/_shared/npm-cells/`）**：每款外部 CLI 工具（如 Storybook、Lighthouse CI、Playwright、Gitleaks）按确定性精确版本隔离安装进各自的 `npm-cells/<id>/` 独立舱室并生成跨目录 `NODE_PATH` 启动器，彻底根绝跨大版本依赖打架（如 Vite 6 vs 8）与 `npm` 互删顽疾。
 - **严格单向无环分层金字塔与全仓零复杂度超标（v1.0.0）**：`runner/` 运行时强制锁死 `L0 → L5` 六层边界，全仓含门禁与出包层展开为 `L0 → L7` 八层单向无环分层架构（`runner/shared/` → `runner/core/` → `runner/dsh/{deps,autopilot}/` （私有仓）→ `runner/atlas/` → `runner/cockpit/` & `runner/dsh/host/` → `skill/`），全跨层严格走公共门面、全仓源码认知复杂度 100% ≤ 25；内置 Python 一等公民支持、OpenSpec 双轨探索态（`contract new --explore` / `promote`）与独占资源混合串并行挂机调度。
 - **双层子智能体人机隔离锁（`runner/dsh/host/subagent-isolation.mjs`）**：前端在 `conversation.composer` 注册只读隔离槽位、后端宿主拦截人类直发 `subagents.prompt` RPC，同时 100% 保留主控 Super Agent `send_message` 续调与人类紧急停止按钮，防止手工插话绕过契约门禁。
-- **普适六形态工坊与漏网免疫闭环（`donegate-forge/` + `skill/check-escapes.mjs`）**：支持将任意开源工具按 `skill/17-适配器协议.md` 接入 33 个真实适配器链路（含 `oxlint`、`shellcheck`、`depcruise` 等默认治理流门禁）；一旦出现「门禁全绿仍漏过 Bug」，通过 `node skill/check-escapes.mjs --report-template` 一键生成脱敏 Issue，修成新门禁让所有人永久免疫。
+- **普适六形态工坊与漏网免疫闭环（`donegate-forge/` + `skill/check-escapes.mjs`）**：支持将任意开源工具按 `skill/17-适配器协议.md` 接入 34 个真实适配器链路（含 `oxlint`、`shellcheck`、`depcruise` 等默认治理流门禁）；一旦出现「门禁全绿仍漏过 Bug」，通过 `node skill/check-escapes.mjs --report-template` 一键生成脱敏 Issue，修成新门禁让所有人永久免疫。
 
 ## 五、仓库目录速览与手工自检命令
 
@@ -107,7 +107,7 @@
 | `runner/shared/` · `runner/core/` | L0 零依赖共享原语底座 + L1 纯无头防篡改判定核（12 令、密封切片、影响雷达与 CBM 图谱桥） |
 | `runner/atlas/` · `runner/dsh/{deps,autopilot,host}/` （私有仓）| 无限画布工作台（项目看板 / 工作流 / 扩展工坊）、三域解耦 DSH Web 插件与 Git Worktree 过夜挂机引擎 |
 | `runner/donegate.mjs` · `runner/cockpit/` | L5 CLI 组合根、三级变焦驾驶舱与零依赖 MCP 服务（`brief` / `locate` / `zoom` / `impact` / `lint-edit` / `slice` / `mcp` / `flow`） |
-| `workflows/` · `bricks/` · `skill/adapters/` | 预置工作流清单、工具能力台账与 33 个外部确定性工具适配器 |
+| `workflows/` · `bricks/` · `skill/adapters/` | 预置工作流清单、工具能力台账与 34 个外部确定性工具适配器 |
 
 若你想在本地随时重跑全套工程健康自检，在仓库根目录执行：
 

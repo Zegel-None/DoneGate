@@ -46,7 +46,7 @@ function collectRepoFiles(projectRoot) {
 export function detectRepoStackAndSmoke(projectRoot, testFiles = []) {
   const pkgRes = existsSync(join(projectRoot, 'package.json')) ? readJsonStrict(join(projectRoot, 'package.json')) : { ok: false };
   const pkg = pkgRes.ok ? pkgRes.value : null;
-  const allDeps = { ...(pkg?.dependencies || {}), ...(pkg?.devDependencies || {}) };
+  const allDeps = { ...pkg?.dependencies, ...pkg?.devDependencies };
   const testScript = String(pkg?.scripts?.test || '');
   const hasPy = ['pyproject.toml', 'requirements.txt', 'setup.py'].some((f) => existsSync(join(projectRoot, f)))
     || testFiles.some((f) => f.endsWith('.py'));

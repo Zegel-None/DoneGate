@@ -1,6 +1,5 @@
 // Stage 16: 全仓自检 36 项缺陷（安全边界 / 复杂度门禁 / 探索双轨与判定核 / Python 生态与适配器 / 治理引擎与挂机锁）对抗回归套件
 import { spawnSync } from 'node:child_process';
-import { createServer } from 'node:http';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';

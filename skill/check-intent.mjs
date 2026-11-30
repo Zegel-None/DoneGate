@@ -79,7 +79,7 @@ function cinAuditConstraintsDoc(cons, rows, why) {
     return;
   }
   // 条目行 = 非标题、非空、非说明行；严格字面：行首必须是不许/必须
-  const lines = cons.split(/\r?\n/).filter((l) => l.trim() !== '' && !/^#/.test(l));
+  const lines = cons.split(/\r?\n/).filter((l) => l.trim() !== '' && !l.startsWith('#'));
   const entries = lines.filter((l) => !/^(说明|注)[:：]/.test(l.trim()));
   const invalid = entries.filter((l) => !/^(不许|必须)/.test(l.trim()));
   if (entries.length === 0) {

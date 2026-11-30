@@ -12,6 +12,7 @@ import { readFileSync, existsSync, mkdtempSync, mkdirSync, writeFileSync, rmSync
 import { join, dirname, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
+import { collectRelativeMarkdownLinks, parseSkillFrontmatter, stripMarkdownProse } from './io.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '..');
@@ -40,29 +41,9 @@ const MIN_CJK = 300;
 const MAX_CJK = 2600;
 
 const cjk = (s) => (s.match(/[\u4e00-\u9fff]/g) || []).length;
-const prose = (t) => t.replace(/^---[\s\S]*?\r?\n---\r?\n/, '').replace(/```[\s\S]*?```/g, '');
-const links = (t) => {
-  const out = [];
-  for (const m of t.matchAll(/\[[^\]]*\]\(([^)\s]+)\)/g)) {
-    const u = m[1];
-    if (/^(https?:|#|mailto:)/.test(u)) continue;
-    out.push(u.replace(/#.*$/, ''));
-  }
-  return out;
-};
-const parseFrontmatter = (text) => {
-  const m = text.match(/^---\r?\n([\s\S]*?)\r?\n---[ \t]*\r?\n/);
-  if (!m) return { error: '首行不是 --- 或找不到结束分隔' };
-  const fm = {};
-  for (const line of m[1].split(/\r?\n/)) {
-    const km = line.match(/^([A-Za-z0-9_-]+)\s*:\s*(.*)$/);
-    if (km) fm[km[1]] = km[2];
-  }
-  return { fm, body: text.slice(m[0].length) };
-};
 
 function forgeAuditSkillFrontmatter(skillText, dirName, fails) {
-  const parsed = parseFrontmatter(skillText);
+  const parsed = parseSkillFrontmatter(skillText);
   if (parsed.error) {
     fails.push('SKILL.md ' + parsed.error);
     return;
@@ -80,7 +61,7 @@ function forgeAuditSkillFrontmatter(skillText, dirName, fails) {
 
 function forgeAuditRelativeLinks(filePath, text, label, fails) {
   let count = 0;
-  for (const u of links(text)) {
+  for (const u of collectRelativeMarkdownLinks(text)) {
     count++;
     if (!existsSync(resolve(dirname(filePath), u))) fails.push(`${label} → 死链 ${u}`);
   }
@@ -94,7 +75,7 @@ function forgeAuditCardContent(card, cardPath, text, fails) {
   for (const w of 禁用措辞) {
     if (text.includes(w)) fails.push(`${card.file} 出现禁用措辞「${w}」`);
   }
-  const n = cjk(prose(text));
+  const n = cjk(stripMarkdownProse(text));
   if (n < MIN_CJK) fails.push(`${card.file} 正文只有 ${n} 汉字，少于 ${MIN_CJK}（卡太薄，照做不了）`);
   if (n > MAX_CJK) fails.push(`${card.file} 正文 ${n} 汉字，超过 ${MAX_CJK}（在抄规格，应该只引节号）`);
   return forgeAuditRelativeLinks(cardPath, text, card.file, fails);

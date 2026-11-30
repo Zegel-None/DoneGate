@@ -27,16 +27,18 @@ jobs:
         node: ['22', '24']
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
       - name: Setup Node.js ${{ matrix.node }}
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: ${{ matrix.node }}
 
       - name: Cache DoneGate devDependencies (zero-lockfile compatible)
         id: nm-cache
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: node_modules
           key: donegate-nm-v1-${{ runner.os }}-node${{ matrix.node }}-${{ hashFiles('package.json') }}
@@ -91,21 +93,23 @@ jobs:
           --health-retries 10
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
       - name: Setup Node.js 22
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '22'
 
       - name: Setup uv for fast Python toolchain venv
-        uses: astral-sh/setup-uv@v5
+        uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5
         with:
           enable-cache: false
 
       - name: Cache DoneGate devDependencies
         id: nm-cache
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: node_modules
           key: donegate-nm-v1-${{ runner.os }}-node22-${{ hashFiles('package.json') }}
@@ -116,7 +120,7 @@ jobs:
 
       - name: Restore cached external CLI toolchain (~/.cache/donegate-ci-tools)
         id: tools-cache
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~/.cache/donegate-ci-tools
           key: donegate-real-toolchain-v2-linux-x64
@@ -171,7 +175,7 @@ jobs:
 
       - name: Upload Real Toolchain Verification Evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: donegate-real-toolchain-evidence
           path: .donegate/scratch/real-toolchain-report.json

@@ -1,6 +1,6 @@
 // 第四阶段工业级验证加固对抗单测：冻结测试基线重放、PreToolUse 防绕过/防代签、回合增量快照 3 次熔断与观察期采纳率
 import { afterEach, describe, expect, it } from 'vitest';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';

@@ -105,7 +105,7 @@ function crBuildAdjacency(active, links) {
 function crResolveNodeExecutionProfile(node, contractMap) {
   const cid = node.contractId || node.id;
   const linked = (cid && contractMap.get(cid)) || null;
-  const exec = { ...(linked?.execution || {}), ...(node.execution || {}) };
+  const exec = { ...linked?.execution, ...node.execution };
   const resourceLocks = [...new Set((Array.isArray(exec.resourceLocks) ? exec.resourceLocks : []).map((s) => String(s || '').trim()).filter(Boolean))];
   const sandbox = exec.sandbox === 'host-local' || resourceLocks.length > 0 ? 'host-local' : 'worktree';
   const hasHumanOb = Array.isArray(linked?.obligations) && linked.obligations.some((o) => o && o.kind === 'human');

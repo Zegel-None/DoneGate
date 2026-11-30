@@ -58,7 +58,7 @@ export function inspectCrossCardFocusPatterns(target, rawPatterns, graph) {
 }
 
 export function resolveSubagentBudgetProfile(thresholds, opts = {}) {
-  const base = { ...DEFAULT_SUBAGENT_BUDGET, ...(thresholds?.subagentContextBudget || {}) };
+  const base = { ...DEFAULT_SUBAGENT_BUDGET, ...thresholds?.subagentContextBudget };
   const lookup = lookupHarnessProfileConfig(thresholds, opts);
   const { harnessProfile, prof } = lookup;
   const expWin = Number(opts.contextWindowTokens ?? opts.contextWindow);
