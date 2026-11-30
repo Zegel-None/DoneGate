@@ -8,7 +8,7 @@ import {
   renderDshLocaleZhJson, renderDshPreviewSvg
 } from './bundle-assets.mjs';
 import {
-  DSH_BUNDLE_NAME, renderDshBundleCordisPatch,
+  DSH_BUNDLE_NAME, DSH_BUNDLE_VERSION, renderDshBundleCordisPatch,
   renderDshBundlePackageJson, renderDshHostIndexJs
 } from './bundle-templates.mjs';
 import { renderDshClientBundleJs } from './client-bundle-gen.mjs';
@@ -47,7 +47,7 @@ export function buildDshBundleDirectory(projectRoot = REPO_ROOT, outDir = null) 
       cpSync(src, dst, { recursive: true });
     }
   }
-  return { bundleDir, name: DSH_BUNDLE_NAME };
+  return { bundleDir, name: DSH_BUNDLE_NAME, version: DSH_BUNDLE_VERSION };
 }
 
 export function mergeCordisPatchText(existingText, projectRoot) {
@@ -80,7 +80,7 @@ function updateProfileManifestBundles(profileDir, bundleName, enable) {
       : prev.filter((item) => item !== bundleName && item !== 'dsh-donegate');
     manifest.dsh = { ...manifest.dsh, profile: { ...manifest?.dsh?.profile, bundles: next } };
     if (enable) {
-      manifest.dependencies = { ...manifest.dependencies, [bundleName]: '0.4.0' };
+      manifest.dependencies = { ...manifest.dependencies, [bundleName]: DSH_BUNDLE_VERSION };
     } else if (manifest.dependencies) {
       delete manifest.dependencies[bundleName];
       delete manifest.dependencies['dsh-donegate'];
@@ -140,6 +140,7 @@ export function installDshWebBundle(opts = {}) {
     ok: true,
     platform,
     bundleName: DSH_BUNDLE_NAME,
+    version: DSH_BUNDLE_VERSION,
     bundleDir: normalizeSlashes(bundleDir),
     dshHome: normalizeSlashes(dshHome),
     profileDir: normalizeSlashes(profileDir),
@@ -175,7 +176,7 @@ if (resolve(process.argv[1] || '') === fileURLToPath(import.meta.url)) {
   };
   if (args.includes('--dry-run')) {
     const outDir = resolve(getOpt('--out') || join(REPO_ROOT, '.donegate', 'dsh-bundle', 'dsh-donegate'));
-    console.log(`[dry-run] 将在工作区生成标准 DSH Bundle（不改动 ~/.dsh/profiles/*）：${normalizeSlashes(outDir)}`);
+    console.log(`[dry-run] 将在工作区生成标准 DSH Bundle v${DSH_BUNDLE_VERSION}（不改动 ~/.dsh/profiles/*）：${normalizeSlashes(outDir)}`);
     console.log('  推荐安装方式：DSH Web「插件 > 添加插件」或调用 plugin_manager install_bundle 指向该目录。');
     process.exit(0);
   }
@@ -191,11 +192,11 @@ if (resolve(process.argv[1] || '') === fileURLToPath(import.meta.url)) {
       profile: getOpt('--profile') || 'web',
       dshHome: getOpt('--dsh-home')
     });
-    console.log(`✓ [legacy] 已写入 ${res.bundleName} → ${res.targetModDir}`);
+    console.log(`✓ [legacy] 已写入 ${res.bundleName}@${res.version} → ${res.targetModDir}`);
     process.exit(0);
   }
   const out = buildDshBundleDirectory(REPO_ROOT, getOpt('--out'));
-  console.log(`✓ 已按 DSH 创造模式 (dsh-doc) 规范安全生成工作区插件包（未触碰 ~/.dsh/profiles/*）→ ${normalizeSlashes(out.bundleDir)}`);
+  console.log(`✓ 已按 DSH 创造模式 (dsh-doc) 规范安全生成工作区插件包 v${out.version}（未触碰 ~/.dsh/profiles/*）→ ${normalizeSlashes(out.bundleDir)}`);
   console.log('  安装方式：在 DSH Web 左栏「插件 > 添加插件」直接选择该目录，或调用 plugin_manager install_bundle 传入该绝对路径。');
   process.exit(0);
 }

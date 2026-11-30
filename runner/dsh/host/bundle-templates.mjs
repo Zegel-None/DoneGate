@@ -2,11 +2,12 @@
 import { normalizeSlashes, toSafeFileUrl } from '../deps/index.mjs';
 
 export const DSH_BUNDLE_NAME = '@local/dsh-donegate';
+export const DSH_BUNDLE_VERSION = '1.0.1';
 
 export function renderDshBundlePackageJson() {
   return JSON.stringify({
     name: DSH_BUNDLE_NAME,
-    version: '1.0.0',
+    version: DSH_BUNDLE_VERSION,
     private: true,
     license: 'MIT',
     description: 'DoneGate V4 workbench bundle for DeepSeek Harness Web UI: visual kanban, deterministic workflow gates, and quote-driven Super-Agent dispatch.',
@@ -38,7 +39,7 @@ export function renderDshBundlePackageJson() {
         immediately: true,
         inject: [
           '@deepseek-ai/dsh-client-locale',
-          '@deepseek-ai/dsh-client-ui-sessions',
+          '@deepseek-ai/dsh-client-ui-session',
           '@deepseek-ai/dsh-client-ui-conversation',
           '@deepseek-ai/dsh-client-ui-workspace',
           '@deepseek-ai/dsh-client-ui-slots'
@@ -175,20 +176,15 @@ export function renderDshBundleCordisPatch(projectRoot) {
 export function renderDshHostIndexJs(projectRoot) {
   const routesModuleUrl = toSafeFileUrl(`${normalizeSlashes(projectRoot).replace(/\/+$/, '')}/runner/dsh/host/host-routes.mjs`);
   const cleanRoot = normalizeSlashes(projectRoot);
-  return `// DSH Host 端插件入口（遵循 dsh-doc 单一 apply 导出规范，按会话工作区动态路由完结门接口并隔离人类直连子代理）
+  // 注意：Cordis 4.x 在 resolveConfig 中强制调用 Config['~standard'].validate(config)，且 dsh-app-boot 仅接受原生 Schemastery 实例或省略 Config；
+  // 零依赖本地 Bundle 遵循 dsh-doc 官方规范省略 Config 导出，在 apply(ctx, config) 内完成配置归一化，并显式声明 name 避免日志回退为父级 include。
+  return `// DSH Host 端插件入口（遵循 dsh-doc 单一 apply 导出规范，兼容 DSH 0.2.2-rc.5 与 0.2.3-alpha.3+ Cordis 4.x 运行时）
 import { randomBytes } from 'node:crypto';
 import { existsSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 
+export const name = 'dsh-donegate';
 export const inject = ['webServer'];
-export const Config = {
-  type: 'object',
-  properties: {
-    projectRoot: { type: 'string' },
-    requireAuth: { type: 'boolean', default: true },
-    sessionToken: { type: 'string' }
-  }
-};
 
 function isExistingDir(dirPath) {
   try { return Boolean(dirPath && typeof dirPath === 'string' && existsSync(dirPath) && statSync(dirPath).isDirectory()); }
@@ -196,7 +192,9 @@ function isExistingDir(dirPath) {
 }
 
 export async function apply(ctx, config) {
-  const defaultRoot = (config && config.projectRoot) || ${JSON.stringify(cleanRoot)};
+  const defaultRoot = (config && typeof config.projectRoot === 'string' && config.projectRoot.trim())
+    ? config.projectRoot.trim()
+    : ${JSON.stringify(cleanRoot)};
   const mod = await import(${JSON.stringify(routesModuleUrl)});
 
   let disposeSubagentGuard = () => {};
@@ -335,7 +333,7 @@ export async function apply(ctx, config) {
   ctx.effect(() => () => {
     disposeSubagentGuard();
     disposeRoute();
-  });
+  }, 'dsh-donegate: web-route');
 }
 `;
 }

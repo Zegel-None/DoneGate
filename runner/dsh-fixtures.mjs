@@ -311,6 +311,8 @@ async function verifyClientSandboxAndRunner(check) {
 
       const hostMod = await import(toSafeFileUrl(join(bundleDir, 'lib', 'index.js')));
       assert.deepEqual(hostMod.inject, ['webServer'], 'Host 插件必须保持最小 inject: ["webServer"]');
+      assert.equal(hostMod.name, 'dsh-donegate', 'Host 插件必须显式声明 name 避免日志回退为父级 include');
+      assert.equal(hostMod.Config, undefined, '零依赖 Host 插件禁止导出非 StandardSchemaV1 的裸 JSON Schema Config');
       const workRoot = join(tmp, 'proj');
       mkdirSync(workRoot, { recursive: true });
       let hostRoute = null;

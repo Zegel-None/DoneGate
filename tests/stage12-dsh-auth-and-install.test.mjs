@@ -1,4 +1,4 @@
-// Stage 12 测试：DSH 插件 P0 止血（Puck/多工作区 Token 共享、安全 bundle 默认产出、9 处 sessionId 透传与治理 SSE/面板）
+// Stage 12 测试：DSH 插件 P0 止血（多工作区 Token 共享、Cordis 4.x 插件导出契约、安全 bundle 默认产出、sessionId 透传与治理 SSE/面板）
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -31,9 +31,10 @@ function makeMockReq(method, url, headers = {}, bodyStr = '') {
 }
 
 describe('Stage 12: DSH 插件鉴权与合规安装 P0 加固', () => {
-  it('renderDshHostIndexJs 导出 Config Schema 并在多工作区之间共享单一 instanceSessionToken', () => {
+  it('renderDshHostIndexJs 遵循 Cordis 4.x StandardSchemaV1 契约（不导出裸 JSON Schema Config、显式声明 name）并在多工作区之间共享单一 instanceSessionToken', () => {
     const src = renderDshHostIndexJs(REPO_ROOT);
-    expect(src).toContain('export const Config =');
+    expect(src).toContain("export const name = 'dsh-donegate';");
+    expect(src).not.toContain('export const Config =');
     expect(src).toContain('instanceSessionToken');
     expect(src).toContain('randomBytes(32)');
     expect(src).toContain('sessionToken: instanceSessionToken');
