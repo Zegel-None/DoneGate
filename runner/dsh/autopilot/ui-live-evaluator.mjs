@@ -1,8 +1,9 @@
 // 前端运行态真机多模态评估器（弹窗清障、本机 CDP 兜底、双视口溢出/对比度、双态截图与 CLI 入口，<= 355 行）
-import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { findLocalChromiumBinary, resolvePlaywrightModule } from '../../shared/browser-launch.mjs';
 import { maybeSpillHookOutput, retrieveSpilledLineRange, supersedeStaleSnapshots } from '../../shared/hook-output-spiller.mjs';
 import { UI_DUAL_VIEWPORTS, computeContrastRatio, evaluateDualViewportOverflow, evaluateUiAestheticsRubric } from './ui-live-evaluator/rubric-metrics.mjs';
 import {
@@ -20,30 +21,8 @@ const PAGE_LOAD_SETTLE_MS = 180, CLICK_SETTLE_MS = 120, MAX_MODAL_DISMISS_ROUNDS
 const HTTP_ERROR_STATUS_FLOOR = 400, MAX_ERROR_TEXT_CHARS = 240, MAX_URL_CHARS = 180, MAX_BUTTON_LABEL_CHARS = 48;
 const EXIT_OK = 0, EXIT_EVAL_FAIL = 1, EXIT_POLICY_REJECT = 2, EXIT_UNAVAILABLE = 3, JSON_INDENT = 2, DOM_SUMMARY_PREVIEW_LINES = 40;
 
-const ULE_PW_CANDIDATES = [
-  'workflows/.deps/04/node_modules/@playwright/test/index.mjs',
-  'workflows/.deps/04/node_modules/playwright/index.mjs',
-  'workflows/.deps/pack-web/node_modules/@playwright/test/index.mjs',
-  'workflows/.deps/pack-web/node_modules/playwright/index.mjs',
-  'workflows/.deps/_shared/node_modules/playwright/index.mjs',
-  'workflows/.deps/04/node_modules/@playwright/test/index.js',
-  'workflows/.deps/04/node_modules/playwright/index.js',
-  'workflows/.deps/pack-web/node_modules/@playwright/test/index.js',
-  'node_modules/@playwright/test/index.mjs',
-  'node_modules/playwright/index.mjs',
-  'node_modules/@playwright/test/index.js',
-  'node_modules/playwright/index.js'
-];
-
 export function uleResolvePlaywrightModule(projectRoot) {
-  const root = resolve(projectRoot);
-  for (const rel of ULE_PW_CANDIDATES) {
-    const abs = join(root, rel);
-    if (existsSync(abs)) {
-      return { available: true, entryPath: abs, relPath: rel };
-    }
-  }
-  return { available: false, entryPath: null, relPath: null };
+  return resolvePlaywrightModule(projectRoot);
 }
 
 export function uleValidateLocalTargetUrl(rawUrl) {
@@ -186,7 +165,9 @@ function attachPlaywrightCollectors(page, collectors) {
 async function uleExecutePlaywrightSession(pwMod, targetUrl, screenshotPaths, opts) {
   const chromium = pwMod.chromium || pwMod.default?.chromium;
   if (!chromium || typeof chromium.launch !== 'function') return { unavailable: true, reason: 'Playwright 模块缺少 chromium.launch 接口' };
-  const browser = await chromium.launch({ headless: true }), col = { consoleErrors: [], pageErrors: [], httpErrors: [], dismissedDialogs: [], reqCount: 0 };
+  const executablePath = opts.chromePath || findLocalChromiumBinary() || undefined;
+  const launchOpts = executablePath ? { headless: true, executablePath } : { headless: true };
+  const browser = await chromium.launch(launchOpts), col = { consoleErrors: [], pageErrors: [], httpErrors: [], dismissedDialogs: [], reqCount: 0 };
   try {
     const page = await browser.newPage({ viewport: { width: UI_DUAL_VIEWPORTS.desktop.width, height: UI_DUAL_VIEWPORTS.desktop.height } });
     attachPlaywrightCollectors(page, col);

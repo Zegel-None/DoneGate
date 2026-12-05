@@ -77,8 +77,6 @@ export function buildDoneGateGovernanceMcpTools({ requireRoot = false } = {}) {
   ];
 }
 
-export const DONEGATE_GOVERNANCE_MCP_TOOLS = buildDoneGateGovernanceMcpTools();
-
 function findUnknownKey(args, allowed) {
   return Object.keys(args).find((k) => !allowed.includes(k)) || null;
 }

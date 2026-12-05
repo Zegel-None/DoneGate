@@ -1,7 +1,7 @@
 // 覆盖率采集与三色依赖边出图命令（graph，<= 350 行聚焦子模块）
 import { readFileSync } from 'node:fs';
 import { dirname, join, normalize, relative } from 'node:path';
-import { walk } from '../../skill/fs-walk.mjs';
+import { TOOL_ARTIFACT_SKIP, walk } from '../../skill/fs-walk.mjs';
 import { readMaybe } from '../../skill/io.mjs';
 import { loadContracts, loadThresholds } from './gates.mjs';
 import { extractPythonImportTargets } from './python-imports.mjs';
@@ -13,7 +13,7 @@ const GE3_ROOT_TOOLING_CONFIG_RE = /^(?:\.dependency-cruiser\.cjs|stryker\.confi
 
 export function collectCodeFilesForCoverage(projectRoot) {
   const { files } = walk(projectRoot, {
-    skipDirs: ['node_modules', '.git', '.donegate', '.deps', '.codegraph', '.stryker-tmp', 'vendor', 'dist', '_dist', 'coverage', 'reports', '参考', '归档', '设计', '证据']
+    skipDirs: ['node_modules', '.git', '.donegate', '.deps', 'vendor', 'dist', '_dist', 'coverage', 'reports', '参考', '归档', '设计', '证据', ...TOOL_ARTIFACT_SKIP]
   });
   const codeExts = new Set(['.js', '.mjs', '.cjs', '.ts', '.tsx', '.jsx', '.py', '.go']);
   const codeFiles = [];

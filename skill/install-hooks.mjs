@@ -128,59 +128,63 @@ export function buildPrePushScript(projectRoot, dgRoot = DG_ROOT, pathApi = path
   ].join('\n');
 }
 
+function readMountsText(mountsText) {
+  if (mountsText !== null) return mountsText;
+  if (process.platform === 'win32' || !existsSync('/proc/mounts')) return null;
+  try { return readFileSync('/proc/mounts', 'utf8'); } catch { return null; }
+}
+
 export function isNoexecMount(targetPath, mountsText = null) {
-  if (process.platform === 'win32' && mountsText === null) return false;
-  let rawMounts = mountsText;
-  if (rawMounts === null) {
-    if (!existsSync('/proc/mounts')) return false;
-    try { rawMounts = readFileSync('/proc/mounts', 'utf8'); } catch { return false; }
-  }
+  const rawMounts = readMountsText(mountsText);
+  if (rawMounts === null) return false;
   const rawTarget = String(targetPath || '/');
   const abs = rawTarget.startsWith('/')
     ? path.posix.resolve(rawTarget)
     : resolve(rawTarget).replace(/\\/g, '/');
   let bestLen = -1;
   let bestNoexec = false;
-  for (const line of String(rawMounts || '').split(/\r?\n/)) {
+  for (const line of String(rawMounts).split(/\r?\n/)) {
     const parts = line.trim().split(/\s+/);
     if (parts.length < 4) continue;
     const mp = parts[1].replace(/\\040/g, ' ');
-    const opts = parts[3].split(',');
     const matched = mp === '/' || abs === mp || abs.startsWith(mp + '/');
     if (matched && mp.length >= bestLen) {
       bestLen = mp.length;
-      bestNoexec = opts.includes('noexec');
+      bestNoexec = parts[3].split(',').includes('noexec');
     }
   }
   return bestNoexec;
 }
 
+function tryExecutableTmpDir(dir, mountsText, ensureDir) {
+  if (!dir || isNoexecMount(dir, mountsText)) return null;
+  const resolved = resolve(dir);
+  if (ensureDir) mkdirSync(resolved, { recursive: true });
+  return resolved;
+}
+
+function resolveCommonRepoTmp(projectRoot) {
+  const commonGit = spawnSync('git', ['-C', resolve(projectRoot), 'rev-parse', '--git-common-dir'], { encoding: 'utf8' });
+  const commonRaw = (commonGit.stdout || '').trim();
+  if (commonGit.status !== 0 || !commonRaw) return null;
+  return join(dirname(resolve(projectRoot, commonRaw)), '.donegate', 'tmp');
+}
+
+function resolveVarOrCommonTmp(projectRoot, mountsText, ensureDir) {
+  if (mountsText !== null) return null;
+  const hitCommon = tryExecutableTmpDir(resolveCommonRepoTmp(projectRoot), mountsText, ensureDir);
+  if (hitCommon) return hitCommon;
+  return existsSync('/var/tmp') && !isNoexecMount('/var/tmp', mountsText) ? '/var/tmp' : null;
+}
+
 export function resolveHookTestTmpBase(projectRoot = DG_ROOT, env = process.env, mountsText = null, ensureDir = true) {
-  const envTmp = env && typeof env.TMPDIR === 'string' ? env.TMPDIR.trim() : '';
-  if (envTmp && !isNoexecMount(envTmp, mountsText)) {
-    const resolvedEnv = resolve(envTmp);
-    if (ensureDir) mkdirSync(resolvedEnv, { recursive: true });
-    return resolvedEnv;
+  const envTmp = typeof env?.TMPDIR === 'string' ? env.TMPDIR.trim() : '';
+  for (const dir of [envTmp, join(resolve(projectRoot), '.donegate', 'tmp')]) {
+    const hit = tryExecutableTmpDir(dir, mountsText, ensureDir);
+    if (hit) return hit;
   }
-  const localDotTmp = join(resolve(projectRoot), '.donegate', 'tmp');
-  if (!isNoexecMount(localDotTmp, mountsText)) {
-    if (ensureDir) mkdirSync(localDotTmp, { recursive: true });
-    return localDotTmp;
-  }
-  if (mountsText === null) {
-    const commonGit = spawnSync('git', ['-C', resolve(projectRoot), 'rev-parse', '--git-common-dir'], { encoding: 'utf8' });
-    const commonRaw = (commonGit.stdout || '').trim();
-    if (commonGit.status === 0 && commonRaw) {
-      const commonRepoTmp = join(dirname(resolve(projectRoot, commonRaw)), '.donegate', 'tmp');
-      if (!isNoexecMount(commonRepoTmp, mountsText)) {
-        if (ensureDir) mkdirSync(commonRepoTmp, { recursive: true });
-        return commonRepoTmp;
-      }
-    }
-    if (existsSync('/var/tmp') && !isNoexecMount('/var/tmp', mountsText)) {
-      return '/var/tmp';
-    }
-  }
+  const hitExtra = resolveVarOrCommonTmp(projectRoot, mountsText, ensureDir);
+  if (hitExtra) return hitExtra;
   const fallback = tmpdir();
   if (ensureDir) mkdirSync(fallback, { recursive: true });
   return fallback;

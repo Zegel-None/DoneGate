@@ -105,7 +105,9 @@ export function auditAtlasInlineAndSubpack(projectRoot, rel, raw, fails) {
   if (!existsSync(contractPath)) return;
   const contractSrc = rel === 'runner/atlas/contract.mjs' ? raw : readFileSync(contractPath, 'utf8');
   const subpackFiles = aicParseSubpackFiles(contractSrc);
-  if (subpackFiles.size > 0 && !subpackFiles.has(rel)) {
+  const companionMatch = /^runner\/atlas\/([^/]+)\/.+\.mjs$/.exec(rel);
+  const subpackTarget = companionMatch ? `runner/atlas/${companionMatch[1]}.mjs` : rel;
+  if (subpackFiles.size > 0 && !subpackFiles.has(subpackTarget)) {
     fails.push(`M8 画布模块漏登记子包 (${rel})：新建或改动的 runner/atlas/*.mjs 必须同步登记进 runner/atlas/contract.mjs 的 ATLAS_SUBPACKS`);
   }
   if (rel === 'runner/atlas/contract.mjs') aicCheckContractDiskParity(projectRoot, subpackFiles, fails);

@@ -1,6 +1,38 @@
 // 适配器 · Trivy IaC/Dockerfile/文件系统安全配置与漏洞观测（Adapter Protocol v1.1 · 委托 _shared.mjs）
 import { runAdapter } from './_shared.mjs';
 
+const str = (v) => String(v || '');
+
+function mapMisconfig(m) {
+  if (m.Status && m.Status !== 'FAIL') return null;
+  return { id: str(m.ID), severity: str(m.Severity), title: str(m.Title) };
+}
+
+function pushTrivyItems(items, kind, target, mapItem, findings) {
+  let count = 0;
+  for (const item of items) {
+    const entry = mapItem(item);
+    if (!entry) continue;
+    count++;
+    findings.push({ kind, target, ...entry });
+  }
+  return count;
+}
+
+function collectTrivyResults(results) {
+  let misconfigCount = 0;
+  let vulnCount = 0;
+  let secretCount = 0;
+  const findings = [];
+  for (const res of results) {
+    const target = str(res.Target);
+    misconfigCount += pushTrivyItems(res.Misconfigurations ?? [], 'misconfig', target, mapMisconfig, findings);
+    vulnCount += pushTrivyItems(res.Vulnerabilities ?? [], 'vuln', target, (v) => ({ id: str(v.VulnerabilityID), severity: str(v.Severity), pkg: str(v.PkgName) }), findings);
+    secretCount += pushTrivyItems(res.Secrets ?? [], 'secret', target, (s) => ({ id: str(s.RuleID), severity: str(s.Severity), title: str(s.Title) }), findings);
+  }
+  return { misconfigCount, vulnCount, secretCount, findings };
+}
+
 runAdapter({
   tool: 'trivy',
   defaultRole: 'hard',
@@ -17,24 +49,7 @@ runAdapter({
       ctx.fail(3, 'Trivy 报告缺少 Results / SchemaVersion 字段');
     }
     const results = Array.isArray(parsed.Results) ? parsed.Results : [];
-    let misconfigCount = 0, vulnCount = 0, secretCount = 0;
-    const findings = [];
-    for (const res of results) {
-      const target = String(res.Target || '');
-      for (const m of (res.Misconfigurations || [])) {
-        if (m.Status && m.Status !== 'FAIL') continue;
-        misconfigCount++;
-        findings.push({ kind: 'misconfig', id: String(m.ID || ''), target, severity: String(m.Severity || ''), title: String(m.Title || '') });
-      }
-      for (const v of (res.Vulnerabilities || [])) {
-        vulnCount++;
-        findings.push({ kind: 'vuln', id: String(v.VulnerabilityID || ''), target, severity: String(v.Severity || ''), pkg: String(v.PkgName || '') });
-      }
-      for (const s of (res.Secrets || [])) {
-        secretCount++;
-        findings.push({ kind: 'secret', id: String(s.RuleID || ''), target, severity: String(s.Severity || ''), title: String(s.Title || '') });
-      }
-    }
+    const { misconfigCount, vulnCount, secretCount, findings } = collectTrivyResults(results);
     const observation = { targetCount: results.length, misconfigCount, vulnCount, secretCount, totalFindings: misconfigCount + vulnCount + secretCount, findings: findings.slice(0, 100) };
     return {
       rawJson: parsed,

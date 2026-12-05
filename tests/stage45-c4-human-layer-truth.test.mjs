@@ -1,25 +1,13 @@
 // Stage 45：C4 人类交互层真闭环冻结判据套件（伪 Visio 物理退役、双视图解耦、缩放 LOD、L3 菱形决策框、Murphy 四态反射边、/api/donegate/xray 与点选批注工作台）
-import { createRequire } from 'node:module';
 import { existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { WB_CONCAT_MANIFEST, buildProjectAtlas, renderAtlasWorkbenchHtml } from '../runner/atlas/index.mjs';
 import { startAtlasHttpServer } from '../runner/dsh/host/serve-atlas.mjs';
+import { findLocalChromiumBinary, loadPlaywrightOptional } from '../runner/shared/browser-launch.mjs';
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-
-function loadPlaywrightOptional() {
-  const req = createRequire(import.meta.url);
-  for (const modPath of ['playwright', '/usr/local/donegate-env/cli/node_modules/playwright']) {
-    try {
-      return req(modPath);
-    } catch (err) {
-      void err;
-    }
-  }
-  return null;
-}
 
 describe('Stage 45: C4 Human Interaction Layer Truth & Frozen Contract Gate', () => {
   it('1. restores Visual Studio wb-snap-rulers.mjs while physically retiring wb-uiboard.mjs, wb-inline-rename.mjs & wb-review-annotator.mjs', () => {
@@ -58,8 +46,8 @@ describe('Stage 45: C4 Human Interaction Layer Truth & Frozen Contract Gate', ()
   });
 
   it('3. enforces C4 3-level product map rules, Semantic LOD, L3 Decision Diamonds, Murphy 4-state Reflexion edges, and Interactive Point-and-Annotate Review Mode in Chromium', async () => {
-    const pw = loadPlaywrightOptional();
-    const chromiumBin = ['/usr/bin/chromium', '/usr/bin/chromium-browser', '/usr/bin/google-chrome'].find((p) => existsSync(p));
+    const pw = loadPlaywrightOptional(REPO_ROOT);
+    const chromiumBin = findLocalChromiumBinary();
     expect(Boolean(pw && chromiumBin)).toBe(true);
 
     const atlas = buildProjectAtlas(REPO_ROOT);

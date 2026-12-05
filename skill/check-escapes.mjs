@@ -11,7 +11,7 @@
 //   node skill/check-escapes.mjs --red-self-test      # 负样本自检（确认坏台账 / 失败门禁一定退 1）
 //
 // 退出码：0 全部通过；1 发现门禁缺口、校验失败或回归红灯；3 参数或环境读取错误
-import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve, sep } from 'node:path';
@@ -20,8 +20,9 @@ import { fileURLToPath } from 'node:url';
 try { Module.enableCompileCache?.(); } catch (err) { void err; }
 import { dispatchCommand } from '../runner/donegate.mjs';
 import { appendProgressNote, renderProgressBlock, renderWorryBlock, verifyProjectNotes } from '../runner/core/index.mjs';
-import { walkByExt } from './fs-walk.mjs';
+import { PROJECT_CODE_SKIP, walkByExt } from './fs-walk.mjs';
 import { cleanScratchDir } from './check-commit-hygiene.mjs';
+import { runEscapesRedSelfTest, runSelfCheckSuites } from './check-escapes/self-test.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '..');
@@ -46,22 +47,6 @@ const MICRO_GATE_SKIP_SUITES = new Set([
   'skill/gen-feature-overview.mjs',
   'skill/build-public.mjs'
 ]);
-
-function buildMicroGateHabitsRoot(repoRoot) {
-  const viewDir = mkdtempSync(join(tmpdir(), 'dg-micro-hab-'));
-  const skipEntries = new Set(['HANDOFF.md', 'functions', '.git', 'node_modules', '.donegate']);
-  for (const e of readdirSync(repoRoot, { withFileTypes: true })) {
-    if (skipEntries.has(e.name)) continue;
-    const src = join(repoRoot, e.name), dst = join(viewDir, e.name);
-    try {
-      const isDir = e.isDirectory() || (e.isSymbolicLink() && statSync(src).isDirectory());
-      symlinkSync(src, dst, isDir ? (process.platform === 'win32' ? 'junction' : 'dir') : 'file');
-    } catch {
-      cpSync(src, dst, { recursive: true });
-    }
-  }
-  return viewDir;
-}
 
 const REQUIRED_FIELDS = ['id', 'date', 'symptom', 'whyMissed', 'rootCause', 'scopeFix', 'gateCommand'];
 const PLACEHOLDERS = new Set(['todo', 'tbd', 'none', 'na', 'n/a', '无', '待补充', '待定', '暂无']);
@@ -287,40 +272,31 @@ const CODE_EXTS = ['.js', '.mjs', '.cjs', '.ts', '.tsx', '.jsx', '.py', '.go', '
 const WIN_DRIVE_RE = /\b[A-Za-z]:(?:\\\\|\\|\/)[^\s'"`)]+/g;
 const UNIX_HOME_RE = /(?:^|['"`(\s])(\/(?:Users|home)\/[A-Za-z0-9._-]+(?:\/[^\s'"`)]*)?)/g;
 
-export function scanHardcodedPaths(files, baseDir) {
-  const hits = [];
-  for (const f of files) {
-    const rel = relative(baseDir, f).split(sep).join('/');
-    const lines = readFileSync(f, 'utf8').split(/\r?\n/);
-    for (let i = 0; i < lines.length; i++) {
-      const line = lines[i];
-      if (/\/\/\s*portable-ok|#\s*portable-ok/.test(line)) continue;
-      const cleanLine = line.replace(/(?:https?|file):\/\/\S+/g, '');
-      for (const m of cleanLine.matchAll(WIN_DRIVE_RE)) {
-        const val = m[0];
-        if (/^[Cc]:(?:\\\\|\\|\/)Windows$/i.test(val) && /SystemRoot/i.test(line)) continue;
-        hits.push(`${rel}:${i + 1} 含 Windows 绝对路径硬编码 ${val}`);
-      }
-      for (const m of cleanLine.matchAll(UNIX_HOME_RE)) {
-        hits.push(`${rel}:${i + 1} 含本机家目录硬编码 ${m[1]}`);
-      }
+function escScanFileHardcodedPaths(f, baseDir, hits) {
+  const rel = relative(baseDir, f).split(sep).join('/');
+  const lines = readFileSync(f, 'utf8').split(/\r?\n/);
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (/\/\/\s*portable-ok|#\s*portable-ok/.test(line)) continue;
+    const cleanLine = line.replace(/(?:https?|file):\/\/\S+/g, '');
+    for (const m of cleanLine.matchAll(WIN_DRIVE_RE)) {
+      if (/^[Cc]:(?:\\\\|\\|\/)Windows$/i.test(m[0]) && /SystemRoot/i.test(line)) continue;
+      hits.push(`${rel}:${i + 1} 含 Windows 绝对路径硬编码 ${m[0]}`);
+    }
+    for (const m of cleanLine.matchAll(UNIX_HOME_RE)) {
+      hits.push(`${rel}:${i + 1} 含本机家目录硬编码 ${m[1]}`);
     }
   }
+}
+
+export function scanHardcodedPaths(files, baseDir) {
+  const hits = [];
+  for (const f of files) escScanFileHardcodedPaths(f, baseDir, hits);
   return hits;
 }
 
 function collectProjectCode(dir) {
-  const out = [];
-  const walk = (d) => {
-    for (const e of readdirSync(d, { withFileTypes: true })) {
-      if (e.name === '.git' || e.name === 'node_modules' || e.name === '.donegate' || e.name === '.deps' || e.name === 'dist' || e.name === 'build') continue;
-      const p = join(d, e.name);
-      if (e.isDirectory()) walk(p);
-      else if (CODE_EXTS.some((ext) => e.name.endsWith(ext))) out.push(p);
-    }
-  };
-  walk(dir);
-  return out;
+  return walkByExt(dir, CODE_EXTS, { skipDirs: PROJECT_CODE_SKIP });
 }
 
 function printReportTemplate() {
@@ -340,57 +316,8 @@ function printReportTemplate() {
   console.log(`\n${COMMUNITY_MOTTO}`);
 }
 
-function runRedSelfTest() {
-  const tmp = mkdtempSync(join(tmpdir(), 'dg-esc-red-'));
-  try {
-    const badPath = join(tmp, 'bad-escapes.jsonl');
-    writeFileSync(badPath, JSON.stringify({ id: 'E-BAD', date: '2026-11-20', symptom: '全绿后还是挂了', whyMissed: '未测', rootCause: '', scopeFix: 'todo', gateCommand: '' }) + '\n');
-    const r1 = auditEscapesFile(badPath, tmp);
-    if (r1.fails.length === 0) { console.error('FAIL: 缺 rootCause/gateCommand 的坏记录竟然放过了'); process.exit(1); }
-
-    const failGatePath = join(tmp, 'fail-gate.jsonl');
-    writeFileSync(failGatePath, JSON.stringify({ id: 'E-FAILGATE', date: '2026-11-20', symptom: '计算错误', whyMissed: '无单测', rootCause: '边界减一错', scopeFix: '全仓核查 3 处索引减法', gateCommand: 'node -e "process.exit(1)"' }) + '\n');
-    const r2 = auditEscapesFile(failGatePath, tmp);
-    if (r2.fails.length === 0) { console.error('FAIL: 门禁命令退 1 的假记录竟然放过了'); process.exit(1); }
-
-    const badCode = join(tmp, 'src_bad.mjs');
-    writeFileSync(badCode, `export const p = "${['C:', 'Users', 'Someone', 'secret'].join('\\\\')}";\n`);
-    const r3 = scanHardcodedPaths([badCode], tmp);
-    if (r3.length === 0) { console.error('FAIL: 代码里硬编码个人盘符路径竟然放过了'); process.exit(1); }
-
-    const sysFallback = join(tmp, 'src_sys.mjs');
-    writeFileSync(sysFallback, `export const w = process.env.SystemRoot || "${['C:', 'Windows'].join('\\\\')}";\n`);
-    const r4 = scanHardcodedPaths([sysFallback], tmp);
-    if (r4.length !== 0) { console.error('FAIL: 合法 SystemRoot 系统兜底被误报：' + r4.join('; ')); process.exit(1); }
-
-    const nDir = join(tmp, 'note-proj');
-    mkdirSync(join(nDir, '.donegate'), { recursive: true });
-    if (appendProgressNote(nDir, { kind: 'good', stage: 2, title: '已完成真机实测' }).ok) { console.error('FAIL: 空口报喜竟然放过了'); process.exit(1); }
-    const rSpoof = appendProgressNote(nDir, { kind: 'worry', stage: 2, title: '总进度 100% 全部通关' });
-    if (rSpoof.ok || rSpoof.exitCode !== 2) { console.error('FAIL: 冒充 100%/通关词竟然没退 2'); process.exit(1); }
-    writeFileSync(join(nDir, '.donegate/notes.jsonl'), JSON.stringify({ kind: 'good', stage: 2, title: '伪造完成', verifyCmd: 'echo ok', exitCode: 0 }) + '\n');
-    const rTamperNote = verifyProjectNotes(nDir);
-    if (rTamperNote.ok || rTamperNote.invalid.length === 0) { console.error('FAIL: 绕过脚本手写 notes.jsonl 竟然放过了'); process.exit(1); }
-
-    if (!isMicroGateEnabled({ DONEGATE_MICRO_GATE: '1' }, []) || !isMicroGateEnabled({}, ['--micro-gate']) || isMicroGateEnabled({}, [])) {
-      console.error('FAIL: DONEGATE_MICRO_GATE / --micro-gate 识别异常');
-      process.exit(1);
-    }
-
-    console.log('  ✓ 负样本 1：缺根因/占位词/缺门禁命令的记录被拒（' + r1.fails.length + ' 项报错）');
-    console.log('  ✓ 负样本 2：自建门禁命令退 1 被拒');
-    console.log('  ✓ 负样本 3：代码里个人绝对路径硬编码被抓（' + r3[0] + '），合法 SystemRoot 兜底放行');
-    console.log('  ✓ 负样本 4：空口报喜拒收 + 冒充100%/通关词退 2 + 手改 notes.jsonl 封印校验必红');
-    console.log('  ✓ 隔离模式：DONEGATE_MICRO_GATE=1 与 --micro-gate 双向开关解析正常');
-    console.log('RESULT: PASS check-escapes 负样本自检有牙');
-    process.exit(0);
-  } finally {
-    rmSync(tmp, { recursive: true, force: true });
-  }
-}
-
 if (has('--red-self-test')) {
-  runRedSelfTest();
+  runEscapesRedSelfTest({ auditEscapesFile, scanHardcodedPaths, appendProgressNote, verifyProjectNotes, isMicroGateEnabled });
 }
 
 if (has('--report-template')) {
@@ -431,72 +358,8 @@ if (has('--self-check')) {
     ['skill/check-escapes.mjs', ['--red-self-test']],
     ['runner/donegate.mjs', ['--help']]
   ];
-  let bad = 0;
-  console.log(MICRO_GATE
-    ? '=== DoneGate 单卡微门禁自我核查（DONEGATE_MICRO_GATE=1：聚焦 gate-tooling 门禁，跳过跨卡汇总项） ==='
-    : '=== DoneGate 自我核查（先扫自己，全绿才准提交生效） ===');
-  const isFullMotherRepo = existsSync(join(ROOT, '设计')) && existsSync(join(ROOT, 'decisions'));
-  const leanOptional = new Set([
-    'tools/check-package.mjs', 'tools/verify-spec.mjs', 'tools/check-rot.mjs',
-    'skill/check-cards.mjs', 'skill/check-brick-capabilities.mjs', 'skill/check-decisions.mjs',
-    'skill/check-ai-habits.mjs', 'skill/gen-feature-overview.mjs',
-    'skill/symbols-fixtures.mjs', 'skill/build-public.mjs'
-  ]);
-  const childEnv = MICRO_GATE ? { ...process.env, DONEGATE_MICRO_GATE: '1' } : process.env;
-  const microHabRoot = MICRO_GATE && existsSync(join(ROOT, 'skill/check-ai-habits.mjs')) ? buildMicroGateHabitsRoot(ROOT) : null;
-  try {
-    for (const [script, sArgs] of suites) {
-      if (MICRO_GATE && MICRO_GATE_SKIP_SUITES.has(script)) {
-        console.log(`  ↷ [micro-gate] 跳过跨卡全局项：${script} ${sArgs.join(' ')}`.trimEnd());
-        continue;
-      }
-      const abs = join(ROOT, script);
-      if (!existsSync(abs)) {
-        if (!isFullMotherRepo && leanOptional.has(script)) continue;
-        console.log(`  ✗ 缺核心门禁脚本：${script}`);
-        bad++;
-        continue;
-      }
-      let runArgs = sArgs;
-      if (MICRO_GATE && script === 'skill/check-ai-habits.mjs' && microHabRoot) {
-        runArgs = ['--root', microHabRoot, ...sArgs];
-      } else if (MICRO_GATE && script === 'skill/check-terminology.mjs' && sArgs.length === 0) {
-        runArgs = ['--scope', 'skill,tools'];
-      }
-      const r = spawnSync(process.execPath, [abs, ...runArgs], { cwd: ROOT, env: childEnv, encoding: 'utf8', timeout: 120000 });
-      if (r.error || r.status !== 0) {
-        bad++;
-        console.log(`  ✗ ${script} ${sArgs.join(' ')} → exit ${r.status}`);
-        const detail = (r.stderr || r.stdout || '').trim().split(/\r?\n/).slice(-15).join('\n    ');
-        if (detail) console.log('    ' + detail);
-      } else {
-        console.log(`  ✓ ${script} ${sArgs.join(' ')} → exit 0`);
-      }
-    }
-  } finally {
-    if (microHabRoot) rmSync(microHabRoot, { recursive: true, force: true });
-  }
   const projOpt = arg('--project');
-  if (projOpt) {
-    const projRoot = resolve(projOpt);
-    const rProj = spawnSync(process.execPath, [join(ROOT, 'skill/check-escapes.mjs'), '--project', projRoot], { cwd: ROOT, env: childEnv, encoding: 'utf8', timeout: 120000 });
-    if (rProj.error || rProj.status !== 0) {
-      bad++;
-      console.log(`  ✗ 用户项目漏网与硬编码核查失败 (${projRoot}) → exit ${rProj.status}`);
-      console.log((rProj.stderr || rProj.stdout || '').trim());
-    } else {
-      console.log(`  ✓ 用户项目漏网与硬编码核查通过 (${projRoot})`);
-    }
-    if (!MICRO_GATE && existsSync(join(projRoot, 'contracts'))) {
-      const rSt = dispatchCommand(['status'], projRoot);
-      if (rSt.exitCode !== 0 && rSt.exitCode !== 1) {
-        bad++;
-        console.log(`  ✗ 用户项目 donegate status 事故态退 ${rSt.exitCode}：${rSt.stderr || rSt.stdout}`);
-      } else {
-        console.log(`  ✓ 用户项目 donegate status 可正常计算（exit ${rSt.exitCode}）`);
-      }
-    }
-  }
+  const bad = runSelfCheckSuites({ ROOT, MICRO_GATE, MICRO_GATE_SKIP_SUITES, suites, projOpt, dispatchCommand });
   if (bad > 0) {
     console.error(`RESULT: FAIL 自我核查 ${bad} 项未通过——禁止提交生效，请先修到全绿！`);
     if (projOpt && existsSync(join(resolve(projOpt), 'INTENT.md'))) {

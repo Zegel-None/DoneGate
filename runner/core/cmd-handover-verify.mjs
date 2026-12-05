@@ -152,7 +152,7 @@ function hvLoadApplyVerdict(projectRoot, verdictPath, opts) {
 
 function hvReadPackContractId(packDir) {
   const critDir = join(packDir, 'criterion');
-  let id = packDir.split(/[\\/]/).pop();
+  const id = packDir.split(/[\\/]/).pop();
   if (!existsSync(critDir)) return id;
   const critFile = readdirSync(critDir).find((f) => f.endsWith('.json'));
   if (!critFile) return id;

@@ -1,21 +1,11 @@
 // 导出符号级 modifies 帧写锁与签名变更下游调用方待改义务推导器（<= 260 行）
 import { sha256 } from '../../../skill/hash.mjs';
-import { maskCommentsAndStrings } from '../js-mask-lexer.mjs';
+import { compactSignatureWs, findBalancedEnd, maskCommentsAndStrings } from '../js-mask-lexer.mjs';
 
 const STMT_LOOKAHEAD_CAP = 200;
 const mgNormPath = (p) => String(p || '').trim().replace(/\\/g, '/').replace(/^\.\//, '');
 const mgToIterableArray = (val) => (val instanceof Set ? [...val] : (Array.isArray(val) ? val : []));
-
-function mgCompactSignatureWs(raw) {
-  return String(raw || '')
-    .replace(/\/\*[\s\S]*?\*\//g, ' ')
-    .replace(/\/\/[^\n]*/g, ' ')
-    .replace(/\s+/g, ' ')
-    .replace(/\s*([(),:;{}])\s*/g, '$1 ')
-    .replace(/\(\s+/g, '(')
-    .replace(/\s+\)/g, ')')
-    .trim();
-}
+const mgCompactSig = (raw) => compactSignatureWs(raw, { stripComments: true, punctRe: /\s*([(),:;{}])\s*/g });
 
 function mgConsumeQuotedLiteral(src, startIdx) {
   const quote = src[startIdx];
@@ -56,15 +46,6 @@ export function mgNormalizeCodePreservingLiterals(rawSlice) {
   return parts.join('').replace(/\s+/g, ' ').replace(/\s*([{}()[\];,:])\s*/g, '$1').trim();
 }
 
-function mgFindBalanced(masked, openIdx, openCh, closeCh) {
-  let depth = 0;
-  for (let i = openIdx; i < masked.length; i++) {
-    if (masked[i] === openCh) depth++;
-    else if (masked[i] === closeCh && --depth === 0) return i;
-  }
-  return -1;
-}
-
 function mgFindVarStatementEnd(masked, rhsStart) {
   let depth = 0;
   for (let i = rhsStart; i < masked.length; i++) {
@@ -81,12 +62,12 @@ function mgFindVarStatementEnd(masked, rhsStart) {
 }
 
 function mgBuildVarSignature(source, masked, kind, name, rawType, rhsStart) {
-  const typeSuffix = rawType ? `: ${mgCompactSignatureWs(rawType)}` : '';
+  const typeSuffix = rawType ? `: ${mgCompactSig(rawType)}` : '';
   const slice = masked.slice(rhsStart, rhsStart + STMT_LOOKAHEAD_CAP);
   const fnHead = slice.match(/^(async\s+)?(?:function\s*)?\(/);
   if (fnHead) {
-    const openIdx = rhsStart + slice.indexOf('('), closeIdx = mgFindBalanced(masked, openIdx, '(', ')');
-    const params = closeIdx > openIdx ? mgCompactSignatureWs(source.slice(openIdx, closeIdx + 1)) : '(...args)';
+    const openIdx = rhsStart + slice.indexOf('('), closeIdx = findBalancedEnd(masked, openIdx, '(', ')');
+    const params = closeIdx > openIdx ? mgCompactSig(source.slice(openIdx, closeIdx + 1)) : '(...args)';
     return `export ${fnHead[1] ? 'async ' : ''}function ${name}${params}${typeSuffix};`;
   }
   const singleArrow = slice.match(/^(async\s+)?([A-Za-z_$][\w$]*)\s*=>/);
@@ -106,12 +87,12 @@ function mgExtractFunctionExports(source, masked, map) {
   const fnRe = /(?:^|\n)\s*(export\s+(default\s+)?(async\s+)?function(\s*\*)?\s*([A-Za-z_$][\w$]*)?\s*\()/g;
   for (const m of masked.matchAll(fnRe)) {
     const declStart = m.index + m[0].indexOf('export'), openParen = m.index + m[0].length - 1;
-    const closeParen = mgFindBalanced(masked, openParen, '(', ')');
+    const closeParen = findBalancedEnd(masked, openParen, '(', ')');
     if (closeParen < 0) continue;
     const openBrace = masked.indexOf('{', closeParen + 1);
-    const closeBrace = openBrace >= 0 ? mgFindBalanced(masked, openBrace, '{', '}') : -1;
+    const closeBrace = openBrace >= 0 ? findBalancedEnd(masked, openBrace, '{', '}') : -1;
     const endIdx = closeBrace > openBrace ? closeBrace + 1 : closeParen + 1, symbol = m[5] || 'default';
-    const headerTail = mgCompactSignatureWs(source.slice(openParen, openBrace > closeParen ? openBrace : endIdx));
+    const headerTail = mgCompactSig(source.slice(openParen, openBrace > closeParen ? openBrace : endIdx));
     map.set(symbol, { symbol, signature: mgFormatFnSignatureHead(m, symbol, headerTail), bodyHash: sha256(mgNormalizeCodePreservingLiterals(source.slice(declStart, endIdx))) });
   }
 }
@@ -120,9 +101,9 @@ function mgExtractClassExports(source, masked, map) {
   const clsRe = /(?:^|\n)\s*(export\s+(default\s+)?class\s+([A-Za-z_$][\w$]*)([^{\n]*)\{)/g;
   for (const m of masked.matchAll(clsRe)) {
     const declStart = m.index + m[0].indexOf('export'), openBrace = m.index + m[0].length - 1;
-    const closeBrace = mgFindBalanced(masked, openBrace, '{', '}');
+    const closeBrace = findBalancedEnd(masked, openBrace, '{', '}');
     const endIdx = closeBrace > openBrace ? closeBrace + 1 : openBrace + 1, symbol = m[3];
-    const heritage = mgCompactSignatureWs(source.slice(m.index + m[0].indexOf(symbol) + symbol.length, openBrace));
+    const heritage = mgCompactSig(source.slice(m.index + m[0].indexOf(symbol) + symbol.length, openBrace));
     const defKw = m[2] ? 'default ' : '', heritageTail = heritage ? ` ${heritage}` : '';
     map.set(symbol, { symbol, signature: `export ${defKw}class ${symbol}${heritageTail}`, bodyHash: sha256(mgNormalizeCodePreservingLiterals(source.slice(declStart, endIdx))) });
   }

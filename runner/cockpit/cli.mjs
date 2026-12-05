@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { cmdImpact } from '../core/index.mjs';
 import { createGenericCockpitAdapter } from './adapter-protocol.mjs';
 import { cmdBrief, cmdZoom } from './cockpit-commands.mjs';
+import { parseCliArgs } from './cli-args.mjs';
 import { resolveCockpitAdapter } from './cockpit-index.mjs';
 import { cmdLocate } from './cockpit-locate.mjs';
 import { startCockpitMcp } from './cockpit-mcp.mjs';
@@ -23,31 +24,6 @@ const STANDALONE_HELP = [
   '  mcp [--root <仓库路径>]                                  启动零依赖 stdio MCP 服务（暴露 brief/locate/zoom/impact）'
 ].join('\n');
 
-function parseStandaloneArgs(argv) {
-  const flags = {};
-  const pos = [];
-  for (let i = 0; i < argv.length; i++) {
-    const a = argv[i];
-    if (a === '--') {
-      pos.push(...argv.slice(i + 1));
-      break;
-    }
-    if (a === '-h') {
-      flags.help = true;
-    } else if (a.startsWith('--')) {
-      const k = a.slice(2);
-      if (BOOL_FLAGS.has(k) || argv[i + 1] === undefined || argv[i + 1].startsWith('--')) {
-        flags[k] = true;
-      } else {
-        flags[k] = argv[++i];
-      }
-    } else {
-      pos.push(a);
-    }
-  }
-  return { flags, pos };
-}
-
 function buildStandaloneAdapter(adapterFlag) {
   if (adapterFlag === 'donegate') return resolveCockpitAdapter('donegate');
   if (typeof adapterFlag === 'object' && adapterFlag !== null) return adapterFlag;
@@ -56,7 +32,7 @@ function buildStandaloneAdapter(adapterFlag) {
 }
 
 export function dispatchCockpitCommand(argv, defaultRoot = process.cwd(), extraOpts = {}) {
-  const { flags, pos } = parseStandaloneArgs(argv);
+  const { flags, pos } = parseCliArgs(argv, { booleanFlags: BOOL_FLAGS });
   if (flags.help && pos[0] !== 'mcp') return { exitCode: 0, stdout: STANDALONE_HELP };
   if (pos.length === 0) return { exitCode: 3, stderr: STANDALONE_HELP };
   const root = resolve(typeof flags.root === 'string' ? flags.root : defaultRoot);
@@ -86,7 +62,7 @@ export function dispatchCockpitCommand(argv, defaultRoot = process.cwd(), extraO
 
 async function runCliMain() {
   const argv = process.argv.slice(2);
-  const { flags, pos } = parseStandaloneArgs(argv);
+  const { flags, pos } = parseCliArgs(argv, { booleanFlags: BOOL_FLAGS });
   if (pos[0] === 'mcp' && !flags.help) {
     const root = resolve(typeof flags.root === 'string' ? flags.root : process.cwd());
     const adapter = buildStandaloneAdapter(flags.adapter);

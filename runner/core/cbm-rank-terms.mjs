@@ -1,12 +1,13 @@
 // 任务查询切词、多路种子文件打分与 token 估算内核（L1 无头内核，<= 350 行）
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
-import { walk } from '../../skill/fs-walk.mjs';
+import { TOOL_ARTIFACT_SKIP, walk } from '../../skill/fs-walk.mjs';
 import { openCbmGraphHandle } from './cockpit-cbm.mjs';
 import { CK_SKIP_DIRS } from './cockpit-cache.mjs';
 
 const RANK_SRC_EXT_RE = /\.(?:mjs|cjs|js|ts|tsx|jsx|mts|py|go|rs)$/i;
-const RANK_EXCLUDE_RE = /(?:^|\/)(?:tests?|__tests__|归档|参考|设计|证据|node_modules|\.git|\.donegate|\.stryker-tmp|reports|coverage)(?:\/|$)|-fixtures\.mjs$|\.(?:test|spec)\.[^/]+$/i;
+const RANK_TOOL_EXCLUDES = TOOL_ARTIFACT_SKIP.map((d) => d.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
+const RANK_EXCLUDE_RE = new RegExp(`(?:^|/)(?:tests?|__tests__|归档|参考|设计|证据|node_modules|\\.git|\\.donegate|reports|coverage|${RANK_TOOL_EXCLUDES})(?:/|$)|-fixtures\\.mjs$|\\.(?:test|spec)\\.[^/]+$`, 'i');
 const RANK_STOP_WORDS = new Set(['the', 'a', 'to', 'of', 'and', 'for', 'in', 'fix', 'feat', 'add', 'update']);
 const SEED_TERMS_MAP = new WeakMap();
 const HEADER_CACHE = new Map();

@@ -26,7 +26,7 @@ const TEST_OR_FIXTURE_RE = /(^|\/)(tests?|__tests__)(\/|$)|\.(test|spec)\.[a-z0-
 const LOCKFILE_RE = /(^|\/)(?:package-lock\.json|npm-shrinkwrap\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb?|Cargo\.lock|poetry\.lock|uv\.lock|Pipfile\.lock|composer\.lock|Gemfile\.lock|go\.sum)$/i;
 const SELF_META_EXEMPT_RE = /(^|\/)(skill\/lint-edit\.mjs|skill\/check-commit-hygiene\.mjs|skill\/check-ai-habits\.mjs|skill\/check-escapes\.mjs|skill\/check-module-integrity\.mjs)$/i;
 const ALLOW_TAG_RE = /(?:\/\/|#)\s*dg-allow\s*:\s*(.+)$/;
-const RAW_SHA_CALL_RE = new RegExp('\\bcreateHash\\s*\\(\\s*[\'"]sha256[\'"]\\s*\\)');
+const RAW_SHA_CALL_RE = /\bcreateHash\s*\(\s*['"]sha256['"]\s*\)/;
 
 const SLOP_RULES = [
   { id: 'C3:todo', label: '未完成占位符 (TODO/FIXME/XXX/HACK)', re: /(?:\/\/|#|\/\*)\s*(?:TODO|FIXME|XXX|HACK)\b/ },

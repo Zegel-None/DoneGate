@@ -1,7 +1,7 @@
 // 跨文件语义、CBM 开源图谱调用边与 UI 锚点影响面雷达（无截断 1-Hop 单测推导与 ADR 预警，<= 350 行）
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, extname, join, relative, resolve, sep } from 'node:path';
-import { walk } from '../../skill/fs-walk.mjs';
+import { TOOL_ARTIFACT_SKIP, walk } from '../../skill/fs-walk.mjs';
 import { extractFileInterfaceStub } from './ast-stub.mjs';
 import { discoverRepoScanDirs } from './cockpit-cache.mjs';
 import { queryCbmImpactGraph } from './cockpit-cbm.mjs';
@@ -11,8 +11,9 @@ import { formatMultiHopSectionLines, irInferMultiHopTests } from './impact-multi
 
 const IR_DG_SCAN_DIRS = ['runner', 'skill', 'tests', 'workflows', 'bricks'];
 const IR_SKIP_DIRS = [
-  'node_modules', '.git', '.donegate', '.cockpit', '.dsh', '.deps', '.venv', 'venv',
-  '__pycache__', '.pytest_cache', 'target', 'build', 'dist', '_dist', '.next', 'vendor', 'coverage', 'reports'
+  'node_modules', '.git', '.donegate', '.cockpit', '.deps', '.venv', 'venv',
+  '__pycache__', '.pytest_cache', 'target', 'build', 'dist', '_dist', '.next', 'vendor', 'coverage', 'reports',
+  ...TOOL_ARTIFACT_SKIP
 ];
 const IR_TEXT_EXTS = new Set([
   '.mjs', '.cjs', '.js', '.ts', '.tsx', '.jsx', '.py', '.go', '.rs', '.java', '.rb', '.php', '.c', '.cpp', '.h',

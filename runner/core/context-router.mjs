@@ -57,36 +57,65 @@ export function inspectCrossCardFocusPatterns(target, rawPatterns, graph) {
   return { warnings, crossCardRoutes };
 }
 
+function pickPos(...vals) {
+  for (const v of vals) { if (Number(v) > 0) return Math.round(Number(v)); }
+  return 0;
+}
+
+function effUtil(opts, prof, fb) {
+  const raw = Number([opts.utilizationRatio, opts.utilization, prof?.utilizationRatio, prof?.targetUtilization]
+    .find((v) => v !== undefined && v !== null));
+  return (raw > 0 && raw <= 0.9) ? { util: raw, valid: true } : { util: fb, valid: false };
+}
+
+function scaledBudgets(total, base, custom) {
+  if (!custom) return base;
+  return {
+    routerBudgetTokens: Math.max(800, Math.round(total * 0.02)), zeroHopSourceBudgetTokens: Math.round(total * 0.40),
+    oneHopContractBudgetTokens: Math.round(total * 0.12), onDemandExpandBudgetTokens: Math.round(total * 0.16),
+    multiTurnReserveTokens: Math.round(total * 0.30)
+  };
+}
+
 export function resolveSubagentBudgetProfile(thresholds, opts = {}) {
   const base = { ...DEFAULT_SUBAGENT_BUDGET, ...thresholds?.subagentContextBudget };
   const lookup = lookupHarnessProfileConfig(thresholds, opts);
   const { harnessProfile, prof } = lookup;
-  const expWin = Number(opts.contextWindowTokens ?? opts.contextWindow);
-  const win = Math.round([expWin, prof?.contextWindowTokens, base.contextWindowTokens].find((v) => Number(v) > 0));
-  const utilRaw = Number(opts.utilizationRatio ?? opts.utilization ?? prof?.utilizationRatio ?? prof?.targetUtilization);
-  const util = (utilRaw > 0 && utilRaw <= 0.9) ? utilRaw : base.targetUtilization;
-  const hasCustomScale = expWin > 0 || (utilRaw > 0 && utilRaw <= 0.9) || Boolean(prof);
-  const total = hasCustomScale ? Math.round(win * util) : (base.totalSessionBudgetTokens || Math.round(win * util));
-
-  const routerBudgetTokens = hasCustomScale ? Math.max(800, Math.round(total * 0.02)) : base.routerBudgetTokens;
-  const zeroHopFall = hasCustomScale ? Math.round(total * 0.40) : base.zeroHopSourceBudgetTokens;
-  const zeroHopSourceBudgetTokens = Math.round([opts.maxTokens, opts.zeroHopSourceBudgetTokens, expWin > 0 ? 0 : prof?.zeroHopSourceBudgetTokens, zeroHopFall].find((v) => Number(v) > 0));
-  const oneHopContractBudgetTokens = hasCustomScale ? Math.round(total * 0.12) : base.oneHopContractBudgetTokens;
-  const onDemandExpandBudgetTokens = hasCustomScale ? Math.round(total * 0.16) : base.onDemandExpandBudgetTokens;
-  const multiTurnReserveTokens = hasCustomScale ? Math.round(total * 0.30) : base.multiTurnReserveTokens;
+  const expWin = pickPos(opts.contextWindowTokens, opts.contextWindow);
+  const win = pickPos(expWin, prof?.contextWindowTokens, base.contextWindowTokens);
+  const { util, valid: utilValid } = effUtil(opts, prof, base.targetUtilization);
+  const custom = expWin > 0 || utilValid || Boolean(prof);
+  const total = custom ? Math.round(win * util) : (base.totalSessionBudgetTokens || Math.round(win * util));
+  const s = scaledBudgets(total, base, custom);
+  const zeroHop = pickPos(opts.maxTokens, opts.zeroHopSourceBudgetTokens, expWin > 0 ? 0 : prof?.zeroHopSourceBudgetTokens, s.zeroHopSourceBudgetTokens);
+  const compactDefault = typeof prof?.compactDefault === 'boolean' ? prof.compactDefault : Boolean(base.compactDefault);
   return enrichSubagentBudgetForProfile({
-    harnessProfile, compactDefault: typeof prof?.compactDefault === 'boolean' ? prof.compactDefault : Boolean(base.compactDefault),
-    contextWindowTokens: win,
-    targetUtilization: util,
-    totalSessionBudgetTokens: total,
-    routerBudgetTokens,
-    zeroHopSourceBudgetTokens,
-    oneHopContractBudgetTokens,
-    onDemandExpandBudgetTokens,
-    multiTurnReserveTokens,
-    capsuleInitialMaxTokens: routerBudgetTokens + zeroHopSourceBudgetTokens + oneHopContractBudgetTokens,
+    harnessProfile, compactDefault, contextWindowTokens: win, targetUtilization: util, totalSessionBudgetTokens: total,
+    routerBudgetTokens: s.routerBudgetTokens, zeroHopSourceBudgetTokens: zeroHop,
+    oneHopContractBudgetTokens: s.oneHopContractBudgetTokens, onDemandExpandBudgetTokens: s.onDemandExpandBudgetTokens,
+    multiTurnReserveTokens: s.multiTurnReserveTokens,
+    capsuleInitialMaxTokens: s.routerBudgetTokens + zeroHop + s.oneHopContractBudgetTokens,
     receiptBudgetTokens: base.receiptBudgetTokens || 500
   }, lookup, opts);
+}
+
+function toCanvasNode(n, seen) {
+  if (!n?.id || n.bypassed || n.isBoundary || n.isSubRepoRef || n.isBlank) return null;
+  const id = n.contractId || n.id;
+  const scope = Array.isArray(n.scopes) ? n.scopes : (Array.isArray(n.scope) ? n.scope : []);
+  if (seen.has(id) || scope.length === 0) return null;
+  seen.add(id);
+  return {
+    id, title: n.name || n.title || id, why: n.desc || n.summary || '画布组件节点',
+    scope, dependsOn: Array.isArray(n.dependsOn) ? n.dependsOn : [], obligations: [], sourceKind: 'canvas'
+  };
+}
+
+function toEdge(lk) {
+  if (!lk || typeof lk !== 'object') return null;
+  const from = lk.fromNode || lk.from || lk.src;
+  const to = lk.toNode || lk.to || lk.dst;
+  return (from && to && from !== to) ? { from, to } : null;
 }
 
 function loadCanvasExtraNodes(projectRoot, existingIds) {
@@ -94,21 +123,8 @@ function loadCanvasExtraNodes(projectRoot, existingIds) {
   if (!existsSync(wbPath)) return { extraNodes: [], canvasEdges: [] };
   const r = readJsonStrict(wbPath);
   if (!r.ok || !r.value || typeof r.value !== 'object') return { extraNodes: [], canvasEdges: [] };
-  const extraNodes = [];
-  for (const n of (Array.isArray(r.value.nodes) ? r.value.nodes : [])) {
-    if (!n || !n.id || n.bypassed || n.isBoundary || n.isSubRepoRef || n.isBlank) continue;
-    const cid = n.contractId || n.id;
-    const scopes = Array.isArray(n.scopes) ? n.scopes : (Array.isArray(n.scope) ? n.scope : []);
-    if (existingIds.has(cid) || scopes.length === 0) continue;
-    existingIds.add(cid);
-    extraNodes.push({
-      id: cid, title: n.name || n.title || cid, why: n.desc || n.summary || '画布组件节点',
-      scope: scopes, dependsOn: Array.isArray(n.dependsOn) ? n.dependsOn : [], obligations: [], sourceKind: 'canvas'
-    });
-  }
-  const canvasEdges = (Array.isArray(r.value.links) ? r.value.links : [])
-    .map((lk) => ({ from: lk.fromNode || lk.from || lk.src, to: lk.toNode || lk.to || lk.dst }))
-    .filter((e) => e.from && e.to && e.from !== e.to);
+  const extraNodes = (Array.isArray(r.value.nodes) ? r.value.nodes : []).map((n) => toCanvasNode(n, existingIds)).filter(Boolean);
+  const canvasEdges = (Array.isArray(r.value.links) ? r.value.links : []).map(toEdge).filter(Boolean);
   return { extraNodes, canvasEdges };
 }
 

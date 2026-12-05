@@ -77,7 +77,7 @@ describe('Stage 3 · 跨文件 UI 锚点/导出符号影响面雷达 (impact) �
     const statusHitTokens = statusImpact.affectedTests.flatMap((t) => t.hits.map((h) => h.token));
     expect(statusHitTokens).not.toContain('status');
     expect(statusImpact.affectedProdFiles.some((p) => p.file === 'runner/dsh/host/autopilot-routes.mjs')).toBe(true);
-    expect(statusImpact.affectedProdFiles.some((p) => p.file === 'runner/atlas/ui-shell.mjs')).toBe(true);
+    expect(statusImpact.affectedProdFiles.some((p) => p.file === 'runner/atlas/ui-shell/deps-autopilot.mjs')).toBe(true);
   });
 
   it('S6 多跳反向导入闭包：collectMultiHopTestsFromReverseAdj 在 3 跳截断、防环、叶子单测止传与降级返回上保持确定性', () => {

@@ -175,7 +175,10 @@ export function clearCustomNotes(projectRoot, stage = null) {
     return n;
   }
   const kept = loadCustomNotes(projectRoot).filter((x) => Number(x.stage) !== Number(stage) && x._verified !== false);
-  const serialized = kept.map(({ _verified, ...clean }) => (void _verified, JSON.stringify(clean)));
+  const serialized = kept.map(({ _verified, ...clean }) => {
+    void _verified;
+    return JSON.stringify(clean);
+  });
   writeFileSync(p, serialized.join('\n') + (kept.length ? '\n' : ''), 'utf8');
   return kept.length;
 }

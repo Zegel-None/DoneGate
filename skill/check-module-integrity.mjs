@@ -14,12 +14,15 @@
 //   node skill/check-module-integrity.mjs --red-self-test       真实仓库核验 + 7 组小模型断链与手搓必红夹具
 //
 // 退出码（§八 四值）：0 全部通过 / 1 检出语法、路径大小写、导出断链、幻觉依赖或坏 JSON / 3 目录不可读
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { builtinModules } from 'node:module';
-import { tmpdir } from 'node:os';
 import { dirname, extname, join, relative, resolve, sep } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { scanJsModuleTokens } from './check-module-integrity/lexer.mjs';
+import { buildModuleIntegrityRedResults } from './check-module-integrity/red-self-test.mjs';
+
+export { scanJsModuleTokens };
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = resolve(HERE, '..');
@@ -34,172 +37,6 @@ const SKIP_DIRS = new Set([
 const JS_EXTS = new Set(['.mjs', '.cjs', '.js']);
 const JSONC_ALLOW_RE = /(?:^|\/)(?:tsconfig(?:\.[a-z0-9_-]+)?|\.oxlintrc|jsconfig)\.json$/i;
 const CMI_DECL_STOP_RE = /^(?:export|import|function|class|const|let|var|if|for|while|return|try)$/;
-
-const cmiIsIdentStart = (ch) => /[A-Za-z_$]/.test(ch);
-const cmiIsIdentPart = (ch) => /[A-Za-z0-9_$]/.test(ch);
-
-function cmiSkipComment(source, start, next) {
-  let i = start + 2;
-  if (next === '/') {
-    while (i < source.length && source[i] !== '\n') i++;
-    return i;
-  }
-  while (i < source.length && !(source[i] === '*' && source[i + 1] === '/')) i++;
-  return i + 2;
-}
-
-function cmiReadStringToken(source, start, tokens) {
-  const q = source[start];
-  let val = '';
-  let i = start + 1;
-  while (i < source.length && source[i] !== q) {
-    if (source[i] === '\\') {
-      val += source.slice(i + 1, i + 2);
-      i += 2;
-      continue;
-    }
-    val += source[i++];
-  }
-  tokens.push({ type: 'string', value: val });
-  return i + 1;
-}
-
-function cmiSkipSimpleQuoted(source, start) {
-  const sq = source[start];
-  let i = start + 1;
-  while (i < source.length && source[i] !== sq) {
-    i += source[i] === '\\' ? 2 : 1;
-  }
-  return i + 1;
-}
-
-function cmiSkipInlineRegex(source, start) {
-  let i = start + 1;
-  let inCls = false;
-  while (i < source.length && source[i] !== '\n') {
-    if (source[i] === '\\') {
-      i += 2;
-      continue;
-    }
-    if (source[i] === '[') inCls = true;
-    else if (source[i] === ']') inCls = false;
-    else if (source[i] === '/' && !inCls) return i + 1;
-    i++;
-  }
-  return i;
-}
-
-function cmiSkipTemplateExpr(source, start) {
-  let i = start;
-  let depth = 1;
-  let prevSig = '{';
-  while (i < source.length && depth > 0) {
-    const tc = source[i];
-    if (tc === "'" || tc === '"' || tc === '`') {
-      i = cmiSkipSimpleQuoted(source, i);
-      prevSig = tc;
-      continue;
-    }
-    if (tc === '/' && /[=([,:!&|?;{]/.test(prevSig) && source[i + 1] !== '/' && source[i + 1] !== '*') {
-      i = cmiSkipInlineRegex(source, i);
-      prevSig = '/';
-      continue;
-    }
-    if (tc === '{') depth++;
-    else if (tc === '}') depth--;
-    if (!/\s/.test(tc)) prevSig = tc;
-    i++;
-  }
-  return i;
-}
-
-function cmiReadTemplateToken(source, start, tokens) {
-  let i = start + 1;
-  while (i < source.length && source[i] !== '`') {
-    if (source[i] === '\\') {
-      i += 2;
-      continue;
-    }
-    if (source[i] === '$' && source[i + 1] === '{') {
-      i = cmiSkipTemplateExpr(source, i + 2);
-      continue;
-    }
-    i++;
-  }
-  tokens.push({ type: 'template', value: '' });
-  return i + 1;
-}
-
-function cmiCanStartRegex(prev) {
-  if (!prev) return true;
-  if (prev.type === 'punct' && /[=([,:!&|?;{}]/.test(prev.value)) return true;
-  return prev.type === 'ident' && /^(?:return|throw|case|typeof|void|delete|in|of)$/.test(prev.value);
-}
-
-function cmiReadRegexToken(source, start, tokens) {
-  let i = start + 1;
-  let inClass = false;
-  while (i < source.length && source[i] !== '\n') {
-    if (source[i] === '\\') {
-      i += 2;
-      continue;
-    }
-    if (source[i] === '[') inClass = true;
-    else if (source[i] === ']') inClass = false;
-    else if (source[i] === '/' && !inClass) {
-      i++;
-      while (i < source.length && /[a-z]/i.test(source[i])) i++;
-      break;
-    }
-    i++;
-  }
-  tokens.push({ type: 'regex', value: '' });
-  return i;
-}
-
-function cmiReadIdentToken(source, start, tokens) {
-  let i = start;
-  let id = '';
-  while (i < source.length && cmiIsIdentPart(source[i])) id += source[i++];
-  tokens.push({ type: 'ident', value: id });
-  return i;
-}
-
-export function scanJsModuleTokens(source) {
-  const tokens = [];
-  let i = 0;
-  while (i < source.length) {
-    const ch = source[i];
-    const next = source[i + 1] || '';
-    if (/\s/.test(ch)) {
-      i++;
-      continue;
-    }
-    if (ch === '/' && (next === '/' || next === '*')) {
-      i = cmiSkipComment(source, i, next);
-      continue;
-    }
-    if (ch === "'" || ch === '"') {
-      i = cmiReadStringToken(source, i, tokens);
-      continue;
-    }
-    if (ch === '`') {
-      i = cmiReadTemplateToken(source, i, tokens);
-      continue;
-    }
-    if (ch === '/' && cmiCanStartRegex(tokens[tokens.length - 1])) {
-      i = cmiReadRegexToken(source, i, tokens);
-      continue;
-    }
-    if (cmiIsIdentStart(ch)) {
-      i = cmiReadIdentToken(source, i, tokens);
-      continue;
-    }
-    tokens.push({ type: 'punct', value: ch });
-    i++;
-  }
-  return tokens;
-}
 
 function cmiReadBraceSpecifiers(toks, openBraceIdx) {
   let j = openBraceIdx + 1;
@@ -330,30 +167,26 @@ function cmiParseExportStarOrBraces(toks, i, exports, imports, reExportsAll) {
   }
 }
 
+const CMI_EXPORT_FN_KINDS = new Set(['function', 'class']);
+const CMI_EXPORT_DECL_KINDS = new Set(['const', 'let', 'var']);
+
+function cmiParseExportFnOrClass(toks, idx, exports) {
+  const fnIdx = toks[idx]?.value === '*' ? idx + 1 : idx;
+  if (toks[fnIdx]?.type === 'ident') exports.add(toks[fnIdx].value);
+}
+
 function cmiParseExportAt(toks, i, exports, imports, reExportsAll) {
   const n1 = toks[i + 1];
   if (!n1) return;
-  if (n1.type === 'ident' && n1.value === 'default') {
-    exports.add('default');
-    return;
-  }
-  if (n1.type === 'ident' && (n1.value === 'function' || n1.value === 'class')) {
-    const fnIdx = toks[i + 2]?.value === '*' ? i + 3 : i + 2;
-    if (toks[fnIdx]?.type === 'ident') exports.add(toks[fnIdx].value);
-    return;
-  }
-  if (n1.type === 'ident' && n1.value === 'async' && toks[i + 2]?.value === 'function') {
-    const fnIdx = toks[i + 3]?.value === '*' ? i + 4 : i + 3;
-    if (toks[fnIdx]?.type === 'ident') exports.add(toks[fnIdx].value);
-    return;
-  }
-  if (n1.type === 'ident' && (n1.value === 'const' || n1.value === 'let' || n1.value === 'var')) {
-    cmiParseExportVarDecl(toks, i + 2, exports);
-    return;
-  }
   if (n1.value === '*' || n1.value === '{') {
     cmiParseExportStarOrBraces(toks, i, exports, imports, reExportsAll);
+    return;
   }
+  if (n1.type !== 'ident') return;
+  if (n1.value === 'default') exports.add('default');
+  else if (CMI_EXPORT_FN_KINDS.has(n1.value)) cmiParseExportFnOrClass(toks, i + 2, exports);
+  else if (n1.value === 'async' && toks[i + 2]?.value === 'function') cmiParseExportFnOrClass(toks, i + 3, exports);
+  else if (CMI_EXPORT_DECL_KINDS.has(n1.value)) cmiParseExportVarDecl(toks, i + 2, exports);
 }
 
 export function parseModuleInterface(source) {
@@ -528,6 +361,16 @@ function cmiResolveRelative(rootDir, dirEntriesCache, fromFile, spec) {
   return { resolved: null, error: caseMismatchMsg || '目标文件不存在' };
 }
 
+function cmiMergeReExportAll(ctx, absFile, starSpec, out, visiting) {
+  if (!starSpec.startsWith('.')) return;
+  const r = cmiResolveRelative(ctx.rootDir, ctx.dirEntriesCache, absFile, starSpec);
+  const sub = r.resolved ? cmiGetResolvedExports(ctx, r.resolved, visiting) : null;
+  if (!sub) return;
+  for (const s of sub) {
+    if (s !== 'default') out.add(s);
+  }
+}
+
 function cmiGetResolvedExports(ctx, absFile, visiting = new Set()) {
   if (ctx.exportSetCache.has(absFile)) return ctx.exportSetCache.get(absFile);
   if (visiting.has(absFile)) return new Set();
@@ -535,14 +378,7 @@ function cmiGetResolvedExports(ctx, absFile, visiting = new Set()) {
   const info = ctx.parsedMap.get(absFile);
   if (!info || extname(absFile).toLowerCase() === '.cjs' || info.hasCjsExport) return null;
   const out = new Set(info.exports);
-  for (const starSpec of info.reExportsAll) {
-    if (!starSpec.startsWith('.')) continue;
-    const r = cmiResolveRelative(ctx.rootDir, ctx.dirEntriesCache, absFile, starSpec);
-    const sub = r.resolved ? cmiGetResolvedExports(ctx, r.resolved, visiting) : null;
-    if (sub) {
-      for (const s of sub) if (s !== 'default') out.add(s);
-    }
-  }
+  for (const starSpec of info.reExportsAll) cmiMergeReExportAll(ctx, absFile, starSpec, out, visiting);
   ctx.exportSetCache.set(absFile, out);
   return out;
 }
@@ -678,79 +514,15 @@ function runRedSelfTest(rootDir) {
     console.log('  ' + (cond ? '✓' : '✗') + ' ' + name + (!cond && detail ? ' → ' + detail : ''));
     if (!cond) bad++;
   };
-
-  const live = auditModuleIntegrity(rootDir);
-  t(`真实仓库正样本：全仓 ${live.scannedFiles} 个 JS/ESM 与 ${live.jsonFilesCount} 个 JSON/JSONL 文件全绿`, live.exitCode === 0, live.fails.slice(0, 3).join('；'));
-
-  const tmp = mkdtempSync(join(tmpdir(), 'dg-mod-red-'));
-  const mkProj = (name, files) => {
-    const d = join(tmp, name);
-    mkdirSync(d, { recursive: true });
-    writeFileSync(join(d, 'package.json'), JSON.stringify({ name: 'fixture', type: 'module', dependencies: { 'allowed-pkg': '^1.0.0' } }));
-    for (const [rel, body] of Object.entries(files)) {
-      mkdirSync(dirname(join(d, rel)), { recursive: true });
-      writeFileSync(join(d, rel), body, 'utf8');
-    }
-    return d;
-  };
-
-  try {
-    const p1 = mkProj('syntax', { 'src/broken.mjs': 'export function f(a, { return a;\n' });
-    const r1 = auditModuleIntegrity(p1);
-    t('必红样本 1 (M1)：括号未闭合语法损坏 → 必红退 1', r1.exitCode === 1 && r1.fails.some((x) => x.startsWith('M1')));
-
-    const p2 = mkProj('case', {
-      'src/util.mjs': 'export const add = (a, b) => a + b;\n',
-      'src/main.mjs': 'import { add } from "./Util.mjs";\nexport const v = add(1, 2);\n'
-    });
-    const r2 = auditModuleIntegrity(p2);
-    t('必红样本 2 (M2)：相对导入路径大小写不一致或缺失 (./Util.mjs vs util.mjs) → 必红退 1',
-      r2.exitCode === 1 && r2.fails.some((x) => x.startsWith('M2')));
-
-    const p3 = mkProj('named', {
-      'src/util.mjs': 'export const realFn = () => 1;\n',
-      'src/main.mjs': 'import { hallucinatedFn } from "./util.mjs";\nexport const v = hallucinatedFn();\n'
-    });
-    const r3 = auditModuleIntegrity(p3);
-    t('必红样本 3 (M3)：导入目标模块未导出的具名符号 → 必红退 1',
-      r3.exitCode === 1 && r3.fails.some((x) => x.startsWith('M3') && x.includes('hallucinatedFn')));
-
-    const p4 = mkProj('ghost-pkg', {
-      'src/main.mjs': 'import magic from "ai-slopsquat-helper";\nexport const v = magic();\n'
-    });
-    const r4 = auditModuleIntegrity(p4);
-    t('必红样本 4 (M4)：导入未在 package.json 声明的幻觉外部包 → 必红退 1',
-      r4.exitCode === 1 && r4.fails.some((x) => x.startsWith('M4') && x.includes('ai-slopsquat-helper')));
-
-    const p5 = mkProj('ghost-node', {
-      'src/main.mjs': 'import extra from "node:fs/extra-magic";\nexport const v = extra;\n'
-    });
-    const r5 = auditModuleIntegrity(p5);
-    t('必红样本 5 (M4b)：编造不存在的 node: 内置子模块 → 必红退 1',
-      r5.exitCode === 1 && r5.fails.some((x) => x.startsWith('M4') && x.includes('node:fs/extra-magic')));
-
-    const p6 = mkProj('bad-json', {
-      'contracts/c1/contract.json': '{\n  "id": "c1",\n  // invalid comment\n  "scope": ["src/",]\n}\n'
-    });
-    const r6 = auditModuleIntegrity(p6);
-    t('必红样本 6 (M5)：JSON 配置含尾逗号或注释语法损坏 → 必红退 1',
-      r6.exitCode === 1 && r6.fails.some((x) => x.startsWith('M5')));
-
-    const p7 = mkProj('handroll', {
-      'skill/adapters/_shared.mjs': 'export function runAdapter() {}\n',
-      'skill/adapters/rogue.mjs': 'import { spawnSync } from "node:child_process";\nexport const x = spawnSync;\n',
-      'runner/dup-hash.mjs': 'import { createHash } from "node:crypto";\nexport const h = (s) => createHash("sha256").update(s).digest("hex");\n'
-    });
-    const r7 = auditModuleIntegrity(p7);
-    t('必红样本 7 (M6)：适配器绕过 _shared.mjs 直引 child_process 或业务层重复手搓 createHash("sha256") → 必红退 1',
-      r7.exitCode === 1 &&
-      r7.fails.some((x) => x.includes('未调用公共底座')) &&
-      r7.fails.some((x) => x.includes('越权直引底层模块')) &&
-      r7.fails.some((x) => x.includes('重复手搓 SHA-256')));
-  } finally {
-    rmSync(tmp, { recursive: true, force: true });
-  }
-
+  const r = buildModuleIntegrityRedResults(rootDir, auditModuleIntegrity);
+  t(`真实仓库正样本：全仓 ${r.live.scannedFiles} 个 JS/ESM 与 ${r.live.jsonFilesCount} 个 JSON/JSONL 文件全绿`, r.live.exitCode === 0, r.live.fails.slice(0, 3).join('；'));
+  t('必红样本 1 (M1)：括号未闭合语法损坏 → 必红退 1', r.ok1);
+  t('必红样本 2 (M2)：相对导入路径大小写不一致或缺失 (./Util.mjs vs util.mjs) → 必红退 1', r.ok2);
+  t('必红样本 3 (M3)：导入目标模块未导出的具名符号 → 必红退 1', r.ok3);
+  t('必红样本 4 (M4)：导入未在 package.json 声明的幻觉外部包 → 必红退 1', r.ok4);
+  t('必红样本 5 (M4b)：编造不存在的 node: 内置子模块 → 必红退 1', r.ok5);
+  t('必红样本 6 (M5)：JSON 配置含尾逗号或注释语法损坏 → 必红退 1', r.ok6);
+  t('必红样本 7 (M6)：适配器绕过 _shared.mjs 直引 child_process 或业务层重复手搓 createHash("sha256") → 必红退 1', r.ok7);
   console.log(bad === 0 ? '\nRESULT: PASS 零依赖模块完整性门禁与 7 个必红样本全过' : `\nRESULT: FAIL ${bad} 项未过`);
   return bad === 0 ? 0 : 1;
 }

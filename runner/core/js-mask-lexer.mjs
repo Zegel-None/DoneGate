@@ -165,3 +165,18 @@ export function stripCommentsKeepStrings(src) {
   }
   return out.join('');
 }
+
+export function findBalancedEnd(masked, startIdx, openCh, closeCh) {
+  let depth = 0;
+  for (let i = startIdx; i < masked.length; i++) {
+    if (masked[i] === openCh) depth++;
+    else if (masked[i] === closeCh && --depth === 0) return i;
+  }
+  return -1;
+}
+
+export function compactSignatureWs(raw, { stripComments = false, punctRe = /\s*([(),:;])\s*/g } = {}) {
+  let s = String(raw ?? '');
+  if (stripComments) s = s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/\/\/[^\n]*/g, ' ');
+  return s.replace(/\s+/g, ' ').replace(punctRe, '$1 ').replace(/\(\s+/g, '(').replace(/\s+\)/g, ')').trim();
+}

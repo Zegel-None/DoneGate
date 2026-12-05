@@ -1,5 +1,4 @@
 // Stage 44：前端死按钮清零、防重叠布局优化与「开源适配工坊 (Forge)」前后端闭环回归测试
-import { createRequire } from 'node:module';
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -7,21 +6,10 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { buildProjectAtlas, renderAtlasWorkbenchHtml } from '../runner/atlas/index.mjs';
 import { listForgePlugins, scaffoldForgePlugin, verifyForgePlugin } from '../runner/dsh/host/forge-routes.mjs';
+import { findLocalChromiumBinary, loadPlaywrightOptional } from '../runner/shared/browser-launch.mjs';
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const RM_OPTS = { recursive: true, force: true, maxRetries: 5, retryDelay: 100 };
-
-function loadPlaywrightOptional() {
-  const req = createRequire(import.meta.url);
-  for (const modPath of ['playwright', '/usr/local/donegate-env/cli/node_modules/playwright']) {
-    try {
-      return req(modPath);
-    } catch (err) {
-      void err;
-    }
-  }
-  return null;
-}
 
 describe('Stage 44: Frontend dead-button cleanup, zero-overlap layout & OSS Plugin Forge studio', () => {
   it('removes dead legacy right-sidebar & fake voice buttons while mounting Forge rail tab and stage', () => {
@@ -73,8 +61,8 @@ describe('Stage 44: Frontend dead-button cleanup, zero-overlap layout & OSS Plug
   });
 
   it('passes headless Chromium zero-overlap, zero-wrap topbar, and Forge tab click-through with zero pageerrors', async () => {
-    const pw = loadPlaywrightOptional();
-    const chromiumBin = ['/usr/bin/chromium', '/usr/bin/chromium-browser', '/usr/bin/google-chrome'].find((p) => existsSync(p));
+    const pw = loadPlaywrightOptional(REPO_ROOT);
+    const chromiumBin = findLocalChromiumBinary();
     if (!pw || !chromiumBin) return;
 
     const atlas = buildProjectAtlas(REPO_ROOT);

@@ -1,13 +1,13 @@
 // 全栈前后端 API 路由字面量（fetch / EventSource / axios ↔ Express / Next / Svelte 路由）与 HTML/JSX ↔ CSS 类选择器双向耦合边提取器
 import { existsSync, statSync } from 'node:fs';
 import { extname, relative, resolve } from 'node:path';
-import { walk } from '../../../skill/fs-walk.mjs';
+import { TOOL_ARTIFACT_SKIP, walk } from '../../../skill/fs-walk.mjs';
 
 const MIN_CLASS_TOKEN_LEN = 2;
 const WEB_ASSET_EXTS = new Set(['.css', '.scss', '.less', '.html', '.htm', '.svelte', '.vue']);
 const STYLE_FILE_EXTS = new Set(['.css', '.scss', '.less']);
 const MARKUP_STYLE_EXTS = new Set(['.html', '.htm', '.svelte', '.vue']);
-const SKIP_ASSET_DIRS = ['node_modules', '.git', '.donegate', '.dsh', '.deps', '.codegraph', '.stryker-tmp', 'vendor', 'dist', '_dist', 'coverage', 'reports'];
+const SKIP_ASSET_DIRS = ['node_modules', '.git', '.donegate', '.deps', 'vendor', 'dist', '_dist', 'coverage', 'reports', ...TOOL_ARTIFACT_SKIP];
 const STATIC_ASSET_TAIL_RE = /\.(?:m?js|cjs|tsx?|jsx|css|scss|less|png|jpe?g|gif|webp|svg|ico|woff2?|ttf|eot|map)$/i;
 const TEST_PATH_RE = /(^|\/)(tests?|__tests__)(\/|$)|\.(test|spec)\.[a-z0-9]+$/i;
 const GENERIC_UTILITY_CLASSES = new Set([

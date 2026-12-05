@@ -92,9 +92,9 @@ async function govrHandleProposeRoute(req, res, root, hub, readJsonBody) {
   return true;
 }
 
-async function govrHandleConfirmRoute(req, res, root, hub, readJsonBody) {
+async function govrHandleConfirmedMutation(req, res, root, hub, readJsonBody, applyMutation) {
   const body = await readJsonBody(req);
-  const out = wfcConfirmProposal(root, body.proposalId, {
+  const out = applyMutation(body, {
     actorRole: govrResolveActorRole(req, body),
     confirmedByHuman: body.confirmedByHuman === true
   });
@@ -102,24 +102,22 @@ async function govrHandleConfirmRoute(req, res, root, hub, readJsonBody) {
     sendJson(res, out.exitCode === 2 ? 403 : 400, out);
     return true;
   }
-  hub.emit({ type: 'governance_updated', flowId: out.flowId, workflowHash: out.workflowHash, summary: buildGovernanceSummaryPayload(root) });
-  sendJson(res, 200, { ...out, summary: buildGovernanceSummaryPayload(root) });
+  const summary = buildGovernanceSummaryPayload(root);
+  hub.emit({ type: 'governance_updated', flowId: out.flowId, workflowHash: out.workflowHash, summary });
+  sendJson(res, 200, { ...out, summary });
   return true;
 }
 
+async function govrHandleConfirmRoute(req, res, root, hub, readJsonBody) {
+  return govrHandleConfirmedMutation(req, res, root, hub, readJsonBody, (body, auth) =>
+    wfcConfirmProposal(root, body.proposalId, auth)
+  );
+}
+
 async function govrHandleResetRoute(req, res, root, hub, readJsonBody) {
-  const body = await readJsonBody(req);
-  const out = wfcResetProjectOverlay(root, body.flowId, {
-    actorRole: govrResolveActorRole(req, body),
-    confirmedByHuman: body.confirmedByHuman === true
-  });
-  if (!out.ok) {
-    sendJson(res, out.exitCode === 2 ? 403 : 400, out);
-    return true;
-  }
-  hub.emit({ type: 'governance_updated', flowId: out.flowId, workflowHash: out.workflowHash, summary: buildGovernanceSummaryPayload(root) });
-  sendJson(res, 200, { ...out, summary: buildGovernanceSummaryPayload(root) });
-  return true;
+  return govrHandleConfirmedMutation(req, res, root, hub, readJsonBody, (body, auth) =>
+    wfcResetProjectOverlay(root, body.flowId, auth)
+  );
 }
 
 async function govrHandleRunRoute(req, res, root, _hub, readJsonBody) {

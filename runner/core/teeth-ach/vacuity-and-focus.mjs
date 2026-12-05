@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { readJsonStrict } from '../../../skill/io.mjs';
 import { sha256 } from '../../../skill/hash.mjs';
 import { buildSanitizedEnv } from '../isolation.mjs';
-import { maskCommentsAndStrings } from '../js-mask-lexer.mjs';
+import { findBalancedEnd, maskCommentsAndStrings } from '../js-mask-lexer.mjs';
 
 export const EPHEMERAL_CATCH_REL_DIR = '.donegate/ephemeral-catch';
 const DEFAULT_VACUITY_TIMEOUT_SEC = 60, MAX_FOCUS_FILES = 6, MAX_FOCUS_HUNK_SYMS = 8, MAX_SYM_CHARS = 64, AFTER_PAREN_WINDOW = 160;
@@ -44,15 +44,6 @@ export function buildCatchFocusHint(projectRoot, diffFiles = [], opts = {}) {
   return `【聚焦提示】请将候选补丁视为不可信输入，重点围绕 [${files.join(', ')}]${symNote} 的未覆盖旁路分支与边界入参编写临时抓虫测试（归入 ${EPHEMERAL_CATCH_REL_DIR}/）。`;
 }
 
-function vacFindBalanced(masked, openIdx, openCh, closeCh) {
-  let depth = 0;
-  for (let i = openIdx; i < masked.length; i++) {
-    if (masked[i] === openCh) depth++;
-    else if (masked[i] === closeCh && --depth === 0) return i;
-  }
-  return -1;
-}
-
 function vacInjectPyThrowStub(origText, esc, fnName) {
   const pyRe = new RegExp(`((?:^|\\n)([ \\t]*)(?:async\\s+)?def\\s+${esc}\\s*\\([^\\n]*:\\s*\\n)((?:\\2[ \\t]+[^\\n]*\\n|\\s*\\n)+)`);
   return pyRe.test(origText) ? origText.replace(pyRe, (_, head, ind) => `${head}${ind}    raise RuntimeError("DONEGATE_VACUITY_PROBE_TRAP:${fnName}")\n`) : null;
@@ -62,7 +53,7 @@ function vacReplaceJsAfterParen(origText, masked, closeParen, fnName) {
   const afterParen = masked.slice(closeParen + 1, closeParen + 1 + AFTER_PAREN_WINDOW);
   const blockHead = afterParen.match(/^\s*(?::[^={;\n]+)?(?:=>\s*)?\{/);
   if (blockHead) {
-    const openBrace = closeParen + 1 + blockHead[0].length - 1, closeBrace = vacFindBalanced(masked, openBrace, '{', '}');
+    const openBrace = closeParen + 1 + blockHead[0].length - 1, closeBrace = findBalancedEnd(masked, openBrace, '{', '}');
     if (closeBrace > openBrace) return `${origText.slice(0, openBrace)}{ throw new Error('DONEGATE_VACUITY_PROBE_TRAP:${fnName}'); }${origText.slice(closeBrace + 1)}`;
   }
   const arrowMatch = afterParen.match(/^\s*(?::[^=;\n]+)?=>\s*(?!\{)/);
@@ -83,7 +74,7 @@ function vacInjectThrowStub(origText, fnName, ext) {
   ];
   for (const re of patterns) {
     const m = masked.match(re);
-    const closeParen = m ? vacFindBalanced(masked, m.index + m[0].length - 1, '(', ')') : -1;
+    const closeParen = m ? findBalancedEnd(masked, m.index + m[0].length - 1, '(', ')') : -1;
     const replaced = closeParen >= 0 ? vacReplaceJsAfterParen(origText, masked, closeParen, fnName) : null;
     if (replaced) return replaced;
   }
@@ -116,6 +107,26 @@ export function probeTargetFunctionVacuity(projectRoot, spec = {}) {
     return { ok: false, exitCode: 1, vacuous: true, reachedTarget: false, probeExitCode: 0, restoredSha256: restoredHash, code: 'VACUOUS_TEST_UNREACHED_TARGET', reason: `空心假测试拦截：将 ${relFile}::${fnName} 替换为抛错桩后判据仍退出 0，测试未触达目标代码` };
   }
   return { ok: true, exitCode: 0, vacuous: false, reachedTarget: true, probeExitCode: probeRun.status, restoredSha256: restoredHash, code: 'TARGET_REACHED_KILLED' };
+}
+
+export function isFileInContractScope(projectRoot, contract, targetFile) {
+  const rawRel = relative(projectRoot, targetFile);
+  const normRel = rawRel.replace(/\\/g, '/');
+  if (!normRel || isAbsolute(rawRel) || normRel.startsWith('..') || /^[A-Za-z]:/.test(normRel)) return false;
+  const scopes = Array.isArray(contract?.scope) ? contract.scope.map(vacNormalizeRel).filter(Boolean) : [];
+  if (scopes.length === 0) return true;
+  return scopes.some((s) => (s.endsWith('/') ? normRel.startsWith(s) : (normRel === s || normRel.startsWith(`${s}/`))));
+}
+
+export function evalMutantOutcome(r, ob) {
+  if (r.signal === 'SIGTERM' || r.error?.code === 'ETIMEDOUT') return 'timeout';
+  if (r.error || typeof r.status !== 'number') return 'runtime-error';
+  if (r.status !== ob.expect?.exitCode) return 'killed';
+  if (ob.expect?.stdoutMatches !== undefined) {
+    const outTrim = String(r.stdout || '').replace(/[\r\n\s]+$/, '');
+    if (outTrim !== ob.expect.stdoutMatches) return 'killed';
+  }
+  return 'survived';
 }
 
 export function resolveWorkflowAchTarget(projectRoot, opts = {}) {

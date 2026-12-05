@@ -1,6 +1,6 @@
 // 主控聚焦驾驶舱（单一 MIT 开源图谱 CBM + FTS5 第一跳兜底 + 极薄契约/ADR 挂载 + 末步直读源码 + 1-Hop 单测反推）端到端单测
 import { afterAll, describe, expect, it } from 'vitest';
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -91,15 +91,17 @@ describe('DoneGate 主控聚焦驾驶舱 (CBM 单底座 + 极薄契约/ADR + 末
     expect(allRes.stdout).toContain('[01]');
     expect(allRes.stdout).toContain('[05]');
 
-    const wfDepsZoom = dispatchCommand(['zoom', 'runner/dsh/deps/workflow-deps.mjs'], REPO_ROOT);
+    const wfDepsZoom = dispatchCommand(['zoom', 'runner/dsh/deps/workflow-deps/provision.mjs'], REPO_ROOT);
     expect(wfDepsZoom.exitCode).toBe(0);
-    expect(wfDepsZoom.stdout).toContain('=== [Zoom-2 单文件图谱视图] runner/dsh/deps/workflow-deps.mjs');
+    expect(wfDepsZoom.stdout).toContain('=== [Zoom-2 单文件图谱视图] runner/dsh/deps/workflow-deps/provision.mjs');
     expect(wfDepsZoom.stdout).toContain('末步直读源码句柄:');
     if (resolveCbmBinary(REPO_ROOT)) {
       expect(wfDepsZoom.stdout).toContain('provisionWorkflowDeps(projectRoot, pack, opts = {})');
-      expect(wfDepsZoom.stdout).toContain('runWorkflowDepsCli(argv = process.argv.slice(2), defaultRoot = process.cwd())');
       expect(wfDepsZoom.stdout).toContain('CBM 依赖导入 IMPORTS');
       expect(wfDepsZoom.stdout).toContain('CBM 跨文件上游调用方 Callers');
+      const wfCliZoom = dispatchCommand(['zoom', 'runner/dsh/deps/workflow-deps/cli.mjs'], REPO_ROOT);
+      expect(wfCliZoom.exitCode).toBe(0);
+      expect(wfCliZoom.stdout).toContain('runWorkflowDepsCli(argv = process.argv.slice(2), defaultRoot = process.cwd())');
     }
 
     const testZoom = dispatchCommand(['zoom', 'tests/verify-install.test.mjs', 'stryker.config.mjs', 'install-dsh-web.cmd'], REPO_ROOT);
@@ -188,9 +190,9 @@ describe('DoneGate 主控聚焦驾驶舱 (CBM 单底座 + 极薄契约/ADR + 末
     expect(wbEvents.exitCode).toBe(0);
     expect(wbEvents.stdout.length).toBeLessThan(8000);
 
-    const sliceByRange = dispatchCommand(['zoom', 'runner/dsh/autopilot/workflow-jit.mjs:108-120', '--source'], REPO_ROOT);
+    const sliceByRange = dispatchCommand(['zoom', 'runner/dsh/autopilot/workflow-jit.mjs:101-116', '--source'], REPO_ROOT);
     expect(sliceByRange.exitCode).toBe(0);
-    expect(sliceByRange.stdout).toContain('=== [末步源码真源直读] runner/dsh/autopilot/workflow-jit.mjs:L108-L120 ===');
+    expect(sliceByRange.stdout).toContain('=== [末步源码真源直读] runner/dsh/autopilot/workflow-jit.mjs:L101-L116 ===');
     expect(sliceByRange.stdout).toContain('assertPlannerAuthority');
     if (existsSync(join(REPO_ROOT, 'decisions'))) {
       expect(sliceByRange.stdout).toContain('2026-11-24-04');
@@ -397,21 +399,41 @@ describe('S5 全视图 token 预算与成本自报（brief / zoom / impact）', 
 
 describe('S7 调用边置信度：符号与文件视图 ≈ 标注、桶转发与承重接口过滤', () => {
   it('walk 同名碰撞标为 inferred 并渲染 ≈，readJsonStrict 与桶转发调用判为 proven', () => {
-    if (!resolveCbmBinary(REPO_ROOT)) return;
+    const cbmBin = resolveCbmBinary(REPO_ROOT);
+    if (!cbmBin) return;
     const walkTrace = queryCbmSymbolTrace(REPO_ROOT, 'walk');
     expect(walkTrace).not.toBeNull();
-    expect(walkTrace.callers.some((c) => c.file.startsWith('归档/pilots/') && c.trust === 'inferred')).toBe(true);
     expect(walkTrace.callers.some((c) => c.file === 'runner/core/cockpit-cache.mjs' && c.trust === 'proven')).toBe(true);
 
-    const walkZoom = dispatchCommand(['zoom', 'walk'], REPO_ROOT);
-    expect(walkZoom.exitCode).toBe(0);
-    expect(walkZoom.stdout).toContain('≈');
+    const sb = mkdtempSync(join(tmpdir(), 'dg-s7-inferred-'));
+    const prevBin = process.env.DONEGATE_CBM_BIN;
+    process.env.DONEGATE_CBM_BIN = cbmBin;
+    try {
+      mkdirSync(join(sb, 'src'), { recursive: true });
+      writeFileSync(join(sb, 'src/fs-walk.mjs'), 'export function walk(dir) { return [dir]; }\n');
+      writeFileSync(join(sb, 'src/real-user.mjs'), 'import { walk } from "./fs-walk.mjs";\nexport function runReal() { return walk("."); }\n');
+      writeFileSync(join(sb, 'src/check-habits.mjs'), 'function walk(d) { return [d]; }\nexport function scanHabits() { return walk("."); }\n');
+      writeFileSync(join(sb, 'src/unlinked-caller.mjs'), 'export function runUnlinked() { return walk("."); }\n');
 
-    const aiHabitsGraph = queryCbmFileGraph(REPO_ROOT, 'skill/check-ai-habits.mjs');
-    expect(aiHabitsGraph.inboundCallers.some((c) => c.file.startsWith('归档/pilots/') && c.trust === 'inferred')).toBe(true);
-    const aiHabitsZoom = dispatchCommand(['zoom', 'skill/check-ai-habits.mjs'], REPO_ROOT);
-    expect(aiHabitsZoom.exitCode).toBe(0);
-    expect(aiHabitsZoom.stdout).toContain('≈');
+      const sbWalkTrace = queryCbmSymbolTrace(sb, 'walk');
+      expect(sbWalkTrace).not.toBeNull();
+      expect(sbWalkTrace.callers.some((c) => c.file === 'src/unlinked-caller.mjs' && c.trust === 'inferred')).toBe(true);
+      expect(sbWalkTrace.callers.some((c) => c.file === 'src/real-user.mjs' && c.trust === 'proven')).toBe(true);
+
+      const walkZoom = dispatchCommand(['zoom', 'walk'], sb);
+      expect(walkZoom.exitCode).toBe(0);
+      expect(walkZoom.stdout).toContain('≈');
+
+      const habitsGraph = queryCbmFileGraph(sb, 'src/check-habits.mjs');
+      expect(habitsGraph.inboundCallers.some((c) => c.file === 'src/unlinked-caller.mjs' && c.trust === 'inferred')).toBe(true);
+      const habitsZoom = dispatchCommand(['zoom', 'src/check-habits.mjs'], sb);
+      expect(habitsZoom.exitCode).toBe(0);
+      expect(habitsZoom.stdout).toContain('≈');
+    } finally {
+      if (prevBin === undefined) delete process.env.DONEGATE_CBM_BIN;
+      else process.env.DONEGATE_CBM_BIN = prevBin;
+      rmSync(sb, { recursive: true, force: true });
+    }
 
     const rjTrace = queryCbmSymbolTrace(REPO_ROOT, 'readJsonStrict');
     expect(rjTrace.callers.some((c) => c.file === 'runner/core/gate-checks.mjs' && c.trust === 'proven')).toBe(true);

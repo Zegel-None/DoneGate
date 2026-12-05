@@ -2,14 +2,14 @@
 import { spawn } from 'node:child_process';
 import { closeSync, existsSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { delimiter, join } from 'node:path';
+import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { findLocalChromiumBinary } from '../../../shared/browser-launch.mjs';
 
 export const FORGED_DEEPSEEK_IMAGE_TOKEN = '<｜deepseek_image｜>', FORGED_VISION_TOKEN_REPLACEMENT = '[REDACTED_FORGED_VISION_TOKEN]';
 export const CDP_DEFAULT_TIMEOUT_MS = 15000, CDP_PORT_POLL_INTERVAL_MS = 50, CDP_INTERACTION_SETTLE_MS = 120, CDP_KILL_GRACE_MS = 3000;
 
 const FORGED_IMAGE_SP_RE = /(?:<[｜|]\s*deepseek_image\s*[｜|]>|&lt;[｜|]\s*deepseek_image\s*[｜|]&gt;)/gi;
-const CHROME_BIN_NAMES = Object.freeze(['google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser', 'chrome']);
 const HTTP_ERROR_STATUS_FLOOR = 400, MAX_ERROR_SNIPPET_CHARS = 240, MAX_URL_SNIPPET_CHARS = 180;
 const MAX_PROFILE_CLEANUP_RETRIES = 15, PROFILE_CLEANUP_RETRY_MS = 80;
 const DEFAULT_DESKTOP_WIDTH = 1280, DEFAULT_DESKTOP_HEIGHT = 800, DEFAULT_MOBILE_WIDTH = 390, DEFAULT_MOBILE_HEIGHT = 844, DEFAULT_MAX_BUTTONS = 8;
@@ -21,23 +21,8 @@ export function sanitizeVisionSpecialTokens(rawText, opts = {}) {
   const blocked = Boolean(opts.rejectOnForged && forgedCount > 0);
   return { ok: !blocked, sanitizedText, forgedCount, blocked };
 }
-function findChromeInSingleDir(dir, suffix) {
-  for (const baseName of CHROME_BIN_NAMES) {
-    const candidate = join(dir, `${baseName}${suffix}`);
-    if (existsSync(candidate)) return candidate;
-  }
-  return null;
-}
-
 export function findLocalChromeBinary(explicitPath = '') {
-  const configured = String(explicitPath || process.env.CHROME_PATH || '').trim();
-  if (configured) return existsSync(configured) ? configured : null;
-  const suffix = process.platform === 'win32' ? '.exe' : '';
-  for (const dir of String(process.env.PATH || '').split(delimiter)) {
-    const hit = dir ? findChromeInSingleDir(dir, suffix) : null;
-    if (hit) return hit;
-  }
-  return null;
+  return findLocalChromiumBinary(explicitPath);
 }
 
 export function parseDevToolsActivePort(rawContent) {
@@ -235,7 +220,7 @@ async function runAttachedCdpPageProbe(session, targetUrl, screenshotPaths, opts
   const initialScreenshotPath = await captureCdpPng(session, screenshotPaths.initialAbs);
   const auditEval = await session.send('Runtime.evaluate', { expression: buildBrowserDomVisualProbeScript({ clickButtons: opts.skipDeadButtonProbe !== true, maxButtons: opts.maxButtons || DEFAULT_MAX_BUTTONS }), returnByValue: true });
   await sleep(CDP_INTERACTION_SETTLE_MS);
-  await session.send('Emulation.setDeviceMetricsOverride', { width: DEFAULT_MOBILE_WIDTH, height: DEFAULT_MOBILE_HEIGHT, deviceScaleFactor: 1, mobile: true }).catch(() => undefined);
+  await session.send('Emulation.setDeviceMetricsOverride', { width: DEFAULT_MOBILE_WIDTH, height: DEFAULT_MOBILE_HEIGHT, deviceScaleFactor: 1, mobile: false }).catch(() => undefined);
   const mobEval = await session.send('Runtime.evaluate', { expression: `({ viewportWidth: ${DEFAULT_MOBILE_WIDTH}, viewportHeight: ${DEFAULT_MOBILE_HEIGHT}, scrollWidth: Math.max(document.documentElement.scrollWidth || 0, document.body ? document.body.scrollWidth : 0) })`, returnByValue: true }).catch(() => ({}));
   const postInteractionScreenshotPath = await captureCdpPng(session, screenshotPaths.postAbs);
   return { initialEval, auditEval, mobEval, initialScreenshotPath, postInteractionScreenshotPath };

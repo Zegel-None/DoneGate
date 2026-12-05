@@ -1,29 +1,17 @@
 import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { hydrateWorkbenchData } from '../runner/atlas/hydrate-workbench.mjs';
 import { buildProjectAtlas, renderAtlasWorkbenchHtml } from '../runner/atlas/index.mjs';
 import { buildAdaptiveBusinessHierarchy } from '../runner/atlas/modularity-hierarchy.mjs';
+import { findLocalChromiumBinary, loadPlaywrightOptional } from '../runner/shared/browser-launch.mjs';
 
 const REPO_ROOT = resolve(import.meta.dirname, '..');
 
 const leftoverDbg = resolve(REPO_ROOT, 'runner/_tmp_dbg.mjs');
 if (existsSync(leftoverDbg)) {
   try { unlinkSync(leftoverDbg); } catch (err) { void err; }
-}
-
-function loadPlaywrightOptional() {
-  const req = createRequire(import.meta.url);
-  for (const modPath of ['playwright', '/usr/local/donegate-env/cli/node_modules/playwright']) {
-    try {
-      return req(modPath);
-    } catch (err) {
-      void err;
-    }
-  }
-  return null;
 }
 
 describe('Round 4 Zero-Magic-Number Modularity & Headless Browser Interactive Smoke', () => {
@@ -103,8 +91,8 @@ describe('Round 4 Zero-Magic-Number Modularity & Headless Browser Interactive Sm
   });
 
   it('passes real headless Chromium click-through across all Round-4 UI & Louvain DAG checks with zero pageerrors', async () => {
-    const pw = loadPlaywrightOptional();
-    const chromiumBin = ['/usr/bin/chromium', '/usr/bin/chromium-browser', '/usr/bin/google-chrome'].find((p) => existsSync(p));
+    const pw = loadPlaywrightOptional(REPO_ROOT);
+    const chromiumBin = findLocalChromiumBinary();
     if (!pw || !chromiumBin) return;
 
     const atlas = buildProjectAtlas(REPO_ROOT);

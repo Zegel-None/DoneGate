@@ -1,28 +1,18 @@
 // L1 邻域接口存根剥离器（保留前置 JSDoc 契约注释 + 伴生子模块闭包 + 桶文件门面重导出解引用与 HTTP 路由契约提取）
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { extname, join, relative, resolve } from 'node:path';
-import { walk } from '../../skill/fs-walk.mjs';
+import { TOOL_ARTIFACT_SKIP, walk } from '../../skill/fs-walk.mjs';
 import { sha256 } from '../../skill/hash.mjs';
 import { enrichBarrelFacadeExports, extractHttpRouteContracts } from './barrel-stub-enrich.mjs';
-import { maskCommentsAndStrings } from './js-mask-lexer.mjs';
+import { compactSignatureWs, findBalancedEnd, maskCommentsAndStrings } from './js-mask-lexer.mjs';
 import { extractPythonExportsBalanced, pyInitHasPublicSurface } from './python-imports.mjs';
 
 export { maskCommentsAndStrings };
 export { computeSignatureChangeObligations, extractExportedSymbolFingerprints, verifyAllowedModifiedSymbols } from './ast-stub/modifies-guard.mjs';
 
 const CODE_EXTS = new Set(['.mjs', '.js', '.cjs', '.ts', '.tsx', '.jsx', '.py', '.go']);
-const SKIP_DIRS = ['node_modules', '.git', '.donegate', '.dsh', '.deps', '.codegraph', '.stryker-tmp', 'vendor', 'dist', '_dist', 'coverage', 'reports'];
+const SKIP_DIRS = ['node_modules', '.git', '.donegate', '.deps', 'vendor', 'dist', '_dist', 'coverage', 'reports', ...TOOL_ARTIFACT_SKIP];
 const FACADE_BASENAMES = new Set(['index.mjs', 'index.js', 'index.ts', 'index.tsx', 'contract.mjs', 'contract.js', 'contract.ts', '__init__.py']);
-function findBalancedEnd(masked, startIdx, openCh, closeCh) {
-  let depth = 0;
-  for (let i = startIdx; i < masked.length; i++) {
-    if (masked[i] === openCh) depth++;
-    else if (masked[i] === closeCh && --depth === 0) return i;
-  }
-  return -1;
-}
-
-const compactWs = (t) => t.replace(/\s+/g, ' ').replace(/\s*([(),:;])\s*/g, '$1 ').replace(/\(\s+/g, '(').replace(/\s+\)/g, ')').trim();
 
 function extractLeadingJsDoc(source, matchStart, matchStr) {
   const kwPos = matchStr.search(/\bexport\b/);
@@ -44,7 +34,7 @@ function extractJsClassMethods(rawBlock, maskedBlock) {
     const openParen = m.index + m[0].length - 1;
     const closeParen = findBalancedEnd(maskedBlock, openParen, '(', ')');
     if (closeParen < 0) continue;
-    methods.push(`${m[1] ? m[1] + ' ' : ''}${name}${compactWs(rawBlock.slice(openParen, closeParen + 1))};`);
+    methods.push(`${m[1] ? m[1] + ' ' : ''}${name}${compactSignatureWs(rawBlock.slice(openParen, closeParen + 1))};`);
   }
   return methods;
 }
@@ -92,7 +82,7 @@ function astStubUnwrapFreezeStart(masked, rhsStart) {
 }
 
 function astStubFormatVarExport(source, masked, m) {
-  const [kind, name, rawType] = [m[1], m[2], m[3] ? compactWs(m[3]) : ''];
+  const [kind, name, rawType] = [m[1], m[2], m[3] ? compactSignatureWs(m[3]) : ''];
   const doc = extractLeadingJsDoc(source, m.index, m[0]);
   const typeSuffix = rawType ? `: ${rawType}` : '';
   const rhsStart = astStubUnwrapFreezeStart(masked, m.index + m[0].length);
@@ -101,7 +91,7 @@ function astStubFormatVarExport(source, masked, m) {
   const fnExpr = rhsSlice.match(/^(async\s+)?function\s*\(/);
   if (arrowParen || fnExpr) {
     const openIdx = rhsStart + rhsSlice.indexOf('('), closeIdx = findBalancedEnd(masked, openIdx, '(', ')');
-    const params = closeIdx > openIdx ? compactWs(source.slice(openIdx, closeIdx + 1)) : '(...args)';
+    const params = closeIdx > openIdx ? compactSignatureWs(source.slice(openIdx, closeIdx + 1)) : '(...args)';
     const asyncPref = (arrowParen?.[1] || fnExpr?.[1]) ? 'async ' : '';
     return { symbol: name, doc, signature: `export ${asyncPref}function ${name}${params}${typeSuffix};` };
   }
@@ -130,7 +120,7 @@ function astStubExtractJsFunctions(source, masked, entries) {
     while (tailEnd < masked.length && !'{;\n'.includes(masked[tailEnd])) tailEnd++;
     const name = m[4] || 'defaultExport';
     const defPref = m[1] ? 'default ' : '', asyncPref = m[2] ? 'async ' : '', genStar = m[3] ? '* ' : '';
-    entries.push({ symbol: name, doc: extractLeadingJsDoc(source, m.index, m[0]), signature: `export ${defPref}${asyncPref}function ${genStar}${name}${compactWs(source.slice(openParen, tailEnd))};` });
+    entries.push({ symbol: name, doc: extractLeadingJsDoc(source, m.index, m[0]), signature: `export ${defPref}${asyncPref}function ${genStar}${name}${compactSignatureWs(source.slice(openParen, tailEnd))};` });
   }
 }
 
@@ -139,7 +129,7 @@ function astStubExtractJsClasses(source, masked, entries) {
     const openBrace = m.index + m[0].length - 1;
     const closeBrace = findBalancedEnd(masked, openBrace, '{', '}');
     const name = m[2];
-    const heritage = compactWs(source.slice(m.index + m[0].indexOf(name) + name.length, openBrace));
+    const heritage = compactSignatureWs(source.slice(m.index + m[0].indexOf(name) + name.length, openBrace));
     const methods = closeBrace > openBrace ? extractJsClassMethods(source.slice(openBrace + 1, closeBrace), masked.slice(openBrace + 1, closeBrace)) : [];
     const defPref = m[1] ? 'default ' : '', heritagePart = heritage ? ` ${heritage}` : '';
     const bodyPart = methods.length > 0 ? ` { ${methods.join(' ')} }` : ' {}';
@@ -154,9 +144,9 @@ function astStubExtractJsTypes(source, masked, entries) {
     const declIdx = m.index + (kwPos >= 0 ? kwPos : 0);
     const openBrace = (m[1] === 'interface' || m[1] === 'enum') ? source.indexOf('{', declIdx) : -1;
     const closeBrace = openBrace >= 0 ? findBalancedEnd(masked, openBrace, '{', '}') : -1;
-    const tail = compactWs(m[3]);
+    const tail = compactSignatureWs(m[3]);
     const sig = (closeBrace > openBrace && closeBrace - openBrace <= 1600)
-      ? compactWs(source.slice(declIdx, closeBrace + 1))
+      ? compactSignatureWs(source.slice(declIdx, closeBrace + 1))
       : `export ${m[1]} ${m[2]}${tail ? ' ' + tail : ''};`;
     entries.push({ symbol: m[2], doc, signature: sig });
   }
@@ -165,7 +155,7 @@ function astStubExtractJsTypes(source, masked, entries) {
 function astStubExtractJsReexports(source, masked, entries) {
   for (const m of source.matchAll(/(?:^|\n)\s*export\s+(\*(?:\s+as\s+[A-Za-z_$][\w$]*)?|\{[^}]+\})\s*(?:from\s*(['"][^'"]+['"]))?\s*;?/g)) {
     if (masked[m.index + m[0].indexOf('export')] === ' ') continue;
-    const clause = compactWs(m[1]), fromPart = m[2] ? ` from ${m[2]}` : '';
+    const clause = compactSignatureWs(m[1]), fromPart = m[2] ? ` from ${m[2]}` : '';
     entries.push({ symbol: `reexport:${clause}${fromPart}`, doc: '', signature: `export ${clause}${fromPart};` });
   }
 }
@@ -193,7 +183,7 @@ function extractPyOrGoExports(source, ext, relPath = '') {
       if (closeParen < 0) continue;
       let endIdx = closeParen + 1;
       while (endIdx < masked.length && !'{\n'.includes(masked[endIdx])) endIdx++;
-      entries.push({ symbol: m[1], doc: '', signature: compactWs(source.slice(m.index, endIdx)) });
+      entries.push({ symbol: m[1], doc: '', signature: compactSignatureWs(source.slice(m.index, endIdx)) });
     }
     for (const m of masked.matchAll(/^type\s+([A-Z][\w]*)\s+(struct|interface)\b/gm)) {
       entries.push({ symbol: m[1], doc: '', signature: `type ${m[1]} ${m[2]}` });

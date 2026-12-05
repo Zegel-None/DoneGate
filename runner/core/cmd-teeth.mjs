@@ -1,6 +1,6 @@
 // 防假绿有牙变异实验命令（teeth Tier A breakPatch / Tier B Stryker，<= 350 行聚焦子模块）
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { isAbsolute, join, relative, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { readJsonStrict } from '../../skill/io.mjs';
 import { sha256 } from '../../skill/hash.mjs';
@@ -9,27 +9,8 @@ import { buildSanitizedEnv } from './isolation.mjs';
 import { execRunPreFlightPlug } from './cmd-execute.mjs';
 import { renderProgressBlock, renderWorryBlock } from './progress.mjs';
 import { cmdCatch, probeTargetFunctionVacuity, runAchSemanticMutants, runWorkflowAchMutationProbe } from './teeth-ach.mjs';
+import { evalMutantOutcome, isFileInContractScope } from './teeth-ach/vacuity-and-focus.mjs';
 export { cmdCatch, probeTargetFunctionVacuity };
-
-function teethIsFileInContractScope(projectRoot, contract, targetFile) {
-  const rawRel = relative(projectRoot, targetFile);
-  const normRel = rawRel.replace(/\\/g, '/');
-  if (!normRel || isAbsolute(rawRel) || normRel.startsWith('..') || /^[A-Za-z]:/.test(normRel)) return false;
-  const scopes = Array.isArray(contract?.scope) ? contract.scope.map((s) => String(s || '').replace(/\\/g, '/').replace(/^\.\//, '')).filter(Boolean) : [];
-  if (scopes.length === 0) return true;
-  return scopes.some((s) => (s.endsWith('/') ? normRel.startsWith(s) : (normRel === s || normRel.startsWith(s + '/'))));
-}
-
-function teethEvalCommandOutcome(r, ob) {
-  if (r.signal === 'SIGTERM' || r.error?.code === 'ETIMEDOUT') return 'timeout';
-  if (r.error || typeof r.status !== 'number') return 'runtime-error';
-  if (r.status !== ob.expect?.exitCode) return 'killed';
-  if (ob.expect?.stdoutMatches !== undefined) {
-    const outTrim = String(r.stdout || '').replace(/[\r\n\s]+$/, '');
-    if (outTrim !== ob.expect.stdoutMatches) return 'killed';
-  }
-  return 'survived';
-}
 
 const STRYKER_STATUS_PRIORITY = [
   ['Pending', 'pending'],
@@ -101,7 +82,7 @@ function teethPrepareTierAPatch(projectRoot, contract, ob, criterionId) {
     };
   }
   const targetFile = resolve(projectRoot, bp.file);
-  if (!teethIsFileInContractScope(projectRoot, contract, targetFile)) {
+  if (!isFileInContractScope(projectRoot, contract, targetFile)) {
     return { ok: false, res: { exitCode: 2, stderr: `breakPatch 目标文件越出契约 scope 或项目根目录（退 2）：${bp.file}` } };
   }
   if (!existsSync(targetFile)) {
@@ -128,7 +109,7 @@ function teethRunTierA(projectRoot, contract, ob, id, criterionId, cPath) {
   try {
     writeFileSync(targetFile, mutatedText, 'utf8');
     const rMut = spawnSync(ob.command, { cwd: projectRoot, shell: true, env: sanitizedEnv, encoding: 'utf8', timeout: timeoutMs });
-    mutantOutcome = teethEvalCommandOutcome(rMut, ob);
+    mutantOutcome = evalMutantOutcome(rMut, ob);
   } finally {
     writeFileSync(targetFile, origBuf);
   }
@@ -152,7 +133,7 @@ function teethRunTierA(projectRoot, contract, ob, id, criterionId, cPath) {
 
   // 第 5 步：还原后必须跑绿（§6.2.2）
   const rAfter = spawnSync(ob.command, { cwd: projectRoot, shell: true, env: sanitizedEnv, encoding: 'utf8', timeout: timeoutMs });
-  if (teethEvalCommandOutcome(rAfter, ob) !== 'survived') {
+  if (evalMutantOutcome(rAfter, ob) !== 'survived') {
     return { exitCode: 1, stderr: '还原后判据未通过，属不稳定，不许标有牙' };
   }
 

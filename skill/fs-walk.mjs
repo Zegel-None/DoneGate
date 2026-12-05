@@ -8,7 +8,12 @@
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
-export const DEFAULT_SKIP = ['node_modules', '.git'];
+export const TOOL_ARTIFACT_SKIP = ['.gitnexus', '.codegraph', '.stryker-tmp', '.claude', '.aoci', '.arch', '_备份', '.dsh'];
+export const PROJECT_CODE_SKIP = [
+  'node_modules', '.git', '.donegate', '.deps', 'dist', 'build', '_dist', 'coverage', 'reports',
+  ...TOOL_ARTIFACT_SKIP
+];
+export const DEFAULT_SKIP = ['node_modules', '.git', '.gitnexus', '.claude'];
 
 /**
  * @param {string} dir 起点

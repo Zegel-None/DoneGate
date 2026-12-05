@@ -1,13 +1,13 @@
 // 单卡微门禁伴生诊断器：ANTE 动作前预期转绿断言对撞、一跳上游调用方导出签名摘要与连败最小单点观测探针
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, extname, join, normalize, relative, resolve } from 'node:path';
-import { walk } from '../../../skill/fs-walk.mjs';
+import { TOOL_ARTIFACT_SKIP, walk } from '../../../skill/fs-walk.mjs';
 import { extractFileInterfaceStub, maskCommentsAndStrings } from '../ast-stub.mjs';
 import { discoverHermeticGraph, fileBelongsToScopes } from '../context-router.mjs';
 import { extractFileFullstackWiring } from '../dom-wiring-graph/fullstack-edges.mjs';
 import { resolvePythonImport } from '../python-imports.mjs';
 
-const CALLER_SKIP_DIRS = ['node_modules', '.git', '.donegate', '.dsh', '.deps', '.codegraph', '.stryker-tmp', 'vendor', 'dist', '_dist', 'coverage', 'reports'];
+const CALLER_SKIP_DIRS = ['node_modules', '.git', '.donegate', '.deps', 'vendor', 'dist', '_dist', 'coverage', 'reports', ...TOOL_ARTIFACT_SKIP];
 const CODE_SCAN_EXTS = new Set(['.mjs', '.js', '.cjs', '.ts', '.tsx', '.jsx', '.py']);
 const TEST_FILE_RE = /(^|\/)(tests?|__tests__)(\/|$)|\.(test|spec)\.[a-z0-9]+$|-fixtures\.mjs$/i;
 const JS_IMPORT_STMT_RE = /(?:import\s+(?:([\s\S]*?)\s+from\s+)?|export\s+(\*|\{[^}]*\})\s+from\s+|import\s*\(|require\s*\()\s*['"]([^'"]+)['"]/g;

@@ -2,6 +2,7 @@
 import { existsSync, readdirSync } from 'node:fs';
 import { dirname, extname, join, normalize } from 'node:path';
 import { readJsonStrict, readMaybe } from '../../skill/io.mjs';
+import { resolvePythonImport } from '../core/index.mjs';
 
 function loadTsPathAliases(projectRoot) {
   for (const cfgName of ['tsconfig.json', 'jsconfig.json']) {
@@ -37,23 +38,6 @@ function resolveModuleCandidate(rawBase, fileSet) {
     const stem = clean.slice(0, -3);
     if (fileSet.has(stem + '.ts')) return stem + '.ts';
     if (fileSet.has(stem + '.tsx')) return stem + '.tsx';
-  }
-  return null;
-}
-
-function resolvePythonImport(fromRel, modSpec, levelDots, fileSet) {
-  let baseParts = [];
-  if (levelDots > 0) {
-    const dirParts = dirname(fromRel).split('/').filter((p) => p && p !== '.');
-    baseParts = dirParts.slice(0, Math.max(0, dirParts.length - (levelDots - 1)));
-  }
-  const subParts = modSpec ? modSpec.split('.').filter(Boolean) : [];
-  const joined = [...baseParts, ...subParts].join('/');
-  const roots = levelDots > 0 ? [joined] : [joined, `src/${joined}`];
-  for (const r of roots) {
-    if (!r) continue;
-    if (fileSet.has(`${r}.py`)) return `${r}.py`;
-    if (fileSet.has(`${r}/__init__.py`)) return `${r}/__init__.py`;
   }
   return null;
 }

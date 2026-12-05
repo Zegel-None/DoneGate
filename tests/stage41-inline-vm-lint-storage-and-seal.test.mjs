@@ -1,27 +1,15 @@
 // 二轮自举根因修复批次 B：lint-edit 内联客户端 VM 真语法前移、不透明源 localStorage 内存会话持久化与 donegate seal 真跑验真盖章单测
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { buildProjectAtlas, renderAtlasWorkbenchHtml } from '../runner/atlas/index.mjs';
 import { executeMechanicalSeal, verifyAttestationFreshness } from '../runner/shared/attestation-seal.mjs';
+import { findLocalChromiumBinary, loadPlaywrightOptional } from '../runner/shared/browser-launch.mjs';
 import { lintEditedFiles } from '../skill/lint-edit.mjs';
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-
-function loadPlaywrightOptional() {
-  const req = createRequire(import.meta.url);
-  for (const modPath of ['playwright', '/usr/local/donegate-env/cli/node_modules/playwright']) {
-    try {
-      return req(modPath);
-    } catch {
-      // ignore
-    }
-  }
-  return null;
-}
 
 describe('Stage 41: Atlas inline VM syntax shift-left, resilient session Storage shim & donegate seal attestation gate', () => {
   it('catches inner client JS syntax errors inside both WB_*_LINES arrays and String.raw builders plus unregistered atlas modules in <50ms', () => {
@@ -74,8 +62,8 @@ describe('Stage 41: Atlas inline VM syntax shift-left, resilient session Storage
   });
 
   it('persists theme, custom node templates & dock preferences in-session on opaque about:blank origins via resilient Storage shim', async () => {
-    const pw = loadPlaywrightOptional();
-    const chromiumBin = ['/usr/bin/chromium', '/usr/bin/chromium-browser', '/usr/bin/google-chrome'].find((p) => existsSync(p));
+    const pw = loadPlaywrightOptional(REPO_ROOT);
+    const chromiumBin = findLocalChromiumBinary();
     if (!pw || !chromiumBin) return;
 
     const atlas = buildProjectAtlas(REPO_ROOT);

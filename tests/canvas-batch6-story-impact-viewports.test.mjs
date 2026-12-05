@@ -1,28 +1,16 @@
 import { existsSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { buildProjectAtlas, renderAtlasWorkbenchHtml } from '../runner/atlas/index.mjs';
+import { findLocalChromiumBinary, loadPlaywrightOptional } from '../runner/shared/browser-launch.mjs';
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
-function loadPlaywrightOptional() {
-  const req = createRequire(import.meta.url);
-  for (const modPath of ['playwright', '/usr/local/donegate-env/cli/node_modules/playwright']) {
-    try {
-      return req(modPath);
-    } catch {
-      // ignore
-    }
-  }
-  return null;
-}
-
 describe('Canvas-Batch 6: CodeTour Story Player, Impact Delta Overlay & Dual-Viewport E2E Gate', () => {
   it('boots cleanly on opaque about:blank setContent with zero localStorage SecurityError', async () => {
-    const pw = loadPlaywrightOptional();
-    const chromiumBin = ['/usr/bin/chromium', '/usr/bin/chromium-browser', '/usr/bin/google-chrome'].find((p) => existsSync(p));
+    const pw = loadPlaywrightOptional(REPO_ROOT);
+    const chromiumBin = findLocalChromiumBinary();
     if (!pw || !chromiumBin) return;
 
     const atlas = buildProjectAtlas(REPO_ROOT);
@@ -43,8 +31,8 @@ describe('Canvas-Batch 6: CodeTour Story Player, Impact Delta Overlay & Dual-Vie
   }, 25000);
 
   it('drives 30s Story Tour walkthrough, propagates downstream Impact Delta waves, and passes 1280x800 + 390x844 overflow checks', async () => {
-    const pw = loadPlaywrightOptional();
-    const chromiumBin = ['/usr/bin/chromium', '/usr/bin/chromium-browser', '/usr/bin/google-chrome'].find((p) => existsSync(p));
+    const pw = loadPlaywrightOptional(REPO_ROOT);
+    const chromiumBin = findLocalChromiumBinary();
     if (!pw || !chromiumBin || !existsSync(join(REPO_ROOT, 'functions/f01-product-blueprint.json'))) return;
 
     const atlas = buildProjectAtlas(REPO_ROOT);

@@ -138,7 +138,7 @@ if (args.includes('--pack') || args.includes('--verdict')) {
   const pi = args.indexOf('--pack'), vi = args.indexOf('--verdict');
   const packDir = pi >= 0 ? args[pi + 1] : null;
   const vPath = vi >= 0 ? args[vi + 1] : null;
-  let okArgs = packDir && vPath && existsSync(packDir) && statSync(packDir).isDirectory() && existsSync(vPath);
+  const okArgs = packDir && vPath && existsSync(packDir) && statSync(packDir).isDirectory() && existsSync(vPath);
   if (!okArgs) { console.error('用法：node skill/check-judge.mjs --pack <复核包目录> --verdict <判定书.md>（读不出退 3）'); process.exit(3); }
   const r = auditVerdict(resolve(packDir), readFileSync(vPath, 'utf8'));
   for (const k of r.order) console.log('  ' + (r.rows[k] ? '✓' : '✗') + ' ' + k + (r.rows[k] ? '' : '——' + r.why[k]));

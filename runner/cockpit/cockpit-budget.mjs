@@ -26,7 +26,7 @@ export function isSingleRulesJsonZoom(targets = [], opts = {}) {
 }
 
 export function finalizeZoomCliResult(rawStdout, exitCode, stderr, targets, opts, budgetValue) {
-  if (Boolean(opts?.json) || (exitCode === 0 && isSingleRulesJsonZoom(targets, opts))) {
+  if (opts?.json || (exitCode === 0 && isSingleRulesJsonZoom(targets, opts))) {
     return stderr ? { exitCode, stdout: rawStdout, stderr } : { exitCode, stdout: rawStdout };
   }
   const view = finalizeCliTextView(rawStdout, budgetValue, buildZoomExpandHint(targets, opts));

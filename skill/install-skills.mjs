@@ -28,11 +28,9 @@ const VALIDATOR = join(process.env.DSH_HOME || join(process.env.USERPROFILE || h
 // 遍历两份技能目录：跳过集交给唯一实现（这里刻意不跳任何目录——只装 donegate*）
 const walkFiles = (dir) => walk(dir, { skipDirs: [] }).files;
 
-let installed = 0;
-let missing = 0;
 for (const name of SKILLS) {
   const src = join(ROOT, name);
-  if (!existsSync(join(src, 'SKILL.md'))) { console.log('· 跳过 ' + name + '（还没有 SKILL.md）'); missing++; continue; }
+  if (!existsSync(join(src, 'SKILL.md'))) { console.log('· 跳过 ' + name + '（还没有 SKILL.md）'); continue; }
   const dest = join(DEST_ROOT, name);
 
   // 漂移提示：目标里已有但与源不同的文件
@@ -55,7 +53,6 @@ for (const name of SKILLS) {
     writeFileSync(t, readFileSync(f));
   }
   console.log('✓ 装入 ' + name + ' → ' + relative(ROOT, dest).split(sep).join('/'));
-  installed++;
 }
 
 console.log('');

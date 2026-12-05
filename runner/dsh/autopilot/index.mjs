@@ -24,7 +24,8 @@ export { cmdGovernanceFlow } from './governance-flow-cli.mjs';
 export {
   GOVERNANCE_SEAM_CATALOG, WFC_BRICK_EXEC_MAP, extractStaticEgressHostCandidates,
   wfcCompileWorkflow, wfcConfirmProposal, wfcCreateProposal, wfcListDefaultWorkflows,
-  wfcListPendingProposals, wfcProbeEnvCoeffects, wfcResetProjectOverlay, wfcSaveProjectOverlay
+  wfcListPendingProposals, wfcProbeEnvCoeffects, wfcResetProjectOverlay,
+  wfcSanitizeNodeExec, wfcSaveProjectOverlay
 } from './workflow-compiler.mjs';
 export {
   evaluateGateRuleUnhelpfulLedger, tlComputeRestrainedSuggestions, tlDismissSuggestion,

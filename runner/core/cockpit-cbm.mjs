@@ -14,7 +14,7 @@ export { kneedleElbowCount } from './cbm-export-truth.mjs';
 
 const CBM_WAIT_SLICE = new Int32Array(new SharedArrayBuffer(4));
 const CBM_MEM_CACHE = new Map();
-let cachedSqliteCtor = undefined;
+let cachedSqliteCtor;
 
 function loadDatabaseSyncCtor() {
   if (cachedSqliteCtor !== undefined) return cachedSqliteCtor;

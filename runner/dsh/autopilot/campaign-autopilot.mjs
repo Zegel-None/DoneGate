@@ -378,25 +378,64 @@ function campHandleFailedComponent(st, comp, subOut) {
   };
 }
 
+function campResolveWorkflowName(binding) {
+  if (binding.baseMacroName) return binding.baseMacroName;
+  if (binding.pack && binding.pack.name) return binding.pack.name;
+  return binding.mode;
+}
+
+function campPickRatchetSummary(ratchet) {
+  if (!ratchet) return { bestTreeSha: null, bestPassedGates: 0, ratchetRollbacks: 0 };
+  return {
+    bestTreeSha: ratchet.bestTreeSha || null,
+    bestPassedGates: ratchet.bestPassedGates ?? 0,
+    ratchetRollbacks: ratchet.rollbacks || 0
+  };
+}
+
+function campBuildComponentReport(comp, step, workflowName, rawDiag, denialCls) {
+  const { binding, subOut, sandboxUsed, osSandboxMode, egressMode, ratchet } = step;
+  const fallbackVerdict = subOut.ok ? 'pass' : 'fail';
+  const denialState = denialCls ? denialCls.state : fallbackVerdict;
+  const denialReasonCode = denialCls ? denialCls.reasonCode : null;
+  const ratchetFields = campPickRatchetSummary(ratchet);
+  return {
+    nodeId: comp.id,
+    title: comp.title,
+    workflowName,
+    mode: binding.mode,
+    sandboxUsed: sandboxUsed || 'worktree',
+    osSandboxMode: osSandboxMode || null,
+    egressMode: egressMode || 'none',
+    runId: subOut.runId,
+    ok: Boolean(subOut.ok),
+    exitCode: subOut.exitCode,
+    verdictState: subOut.verdictState || denialState,
+    reasonCode: subOut.reasonCode || denialReasonCode,
+    code: subOut.code || null,
+    reason: rawDiag || null,
+    ...ratchetFields
+  };
+}
+
 function campRecordSettledComponent(st, comp, step) {
-  const { binding, subOut, sandboxUsed, osSandboxMode, egressMode } = step;
-  const rawDiag = subOut.reason || subOut.breaker?.reason || '';
-  const denialCls = !subOut.ok ? classifySandboxExecResult({ stderr: rawDiag, exitCode: subOut.exitCode }) : null;
+  const { binding, subOut } = step;
+  const breakerReason = subOut.breaker ? subOut.breaker.reason : '';
+  const rawDiag = subOut.reason || breakerReason || '';
+  const denialCls = subOut.ok ? null : classifySandboxExecResult({ stderr: rawDiag, exitCode: subOut.exitCode });
+  const completedCount = subOut.checkpoint && Array.isArray(subOut.checkpoint.completedNodes)
+    ? subOut.checkpoint.completedNodes.length
+    : 0;
+  const workflowName = campResolveWorkflowName(binding);
   st.hub.emit({
-    type: 'gate_settled', nodeId: comp.id, exitCode: subOut.exitCode,
-    durationMs: subOut.checkpoint?.completedNodes?.length || 0, cacheHit: false,
+    type: 'gate_settled',
+    nodeId: comp.id,
+    exitCode: subOut.exitCode,
+    durationMs: completedCount,
+    cacheHit: false,
     diagSummary: rawDiag || `${binding.baseMacroName || '工作流'} -> exit ${subOut.exitCode}`
   });
-  st.componentReports.push({
-    nodeId: comp.id, title: comp.title, workflowName: binding.baseMacroName || binding.pack?.name || binding.mode,
-    mode: binding.mode, sandboxUsed: sandboxUsed || 'worktree', osSandboxMode: osSandboxMode || null, egressMode: egressMode || 'none',
-    runId: subOut.runId, ok: Boolean(subOut.ok), exitCode: subOut.exitCode,
-    verdictState: subOut.verdictState || denialCls?.state || (subOut.ok ? 'pass' : 'fail'),
-    reasonCode: subOut.reasonCode || denialCls?.reasonCode || null,
-    code: subOut.code || null, reason: rawDiag || null,
-    bestTreeSha: step.ratchet?.bestTreeSha || null, bestPassedGates: step.ratchet?.bestPassedGates ?? 0,
-    ratchetRollbacks: step.ratchet?.rollbacks || 0
-  });
+  st.componentReports.push(campBuildComponentReport(comp, step, workflowName, rawDiag, denialCls));
 }
 
 function campFinalizeCompletedCampaign(st, egressSummary) {

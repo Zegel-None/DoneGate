@@ -18,7 +18,7 @@ function runDg(args, cwd) {
   return spawnSync(process.execPath, [CLI, ...args], { cwd, encoding: 'utf8' });
 }
 
-function runCapsuleAndStubUpgradeChecks(projRoot) {
+function checkIsolationFallback(projRoot) {
   // A. isolation.mjs: buildSanitizedEnv 保留合法可执行 TMPDIR、支持 extra 覆盖、异常自动回退 .donegate/tmp
   const execTmp = join(projRoot, 'custom-exec-tmp');
   mkdirSync(execTmp, { recursive: true });
@@ -40,7 +40,9 @@ function runCapsuleAndStubUpgradeChecks(projRoot) {
       coreIndex.probeExecutableTmpDir(expectedFallback) === true &&
       (process.platform === 'win32' || roFallbackEnv.TMPDIR === expectedFallback)
   );
+}
 
+function setupCapsuleV2Lab(projRoot) {
   // B. 构造双卡实验仓（api-hub 桶门面 + HTTP 路由；ui-deck 浏览器拼接脚本 + @subpack + 双指标模板）
   const v2 = join(projRoot, 'capsule-v2-lab');
   mkdirSync(join(v2, 'src/api'), { recursive: true });
@@ -127,9 +129,11 @@ function runCapsuleAndStubUpgradeChecks(projRoot) {
     claim: '微门禁注入 DONEGATE_MICRO_GATE 与 DONEGATE_MICRO_NODE', observable: 'env-ok', scope: '仅单卡判据'
   }];
   writeFileSync(apiContractPath, JSON.stringify(apiContract, null, 2));
+  return v2;
+}
 
+function checkBarrelAndSharedGovernance(v2) {
   // C. 验证 1-Hop 桶门面解引用（多跳参数列表 + @typedef/@param/@returns）与 HTTP Route Contracts + ROUTER.md 共享治理段
-  const slUi = dispatchCommand(['slice', 'ui-deck', '--focus', '@uiboard'], v2);
   const apiStubText = readFileSync(join(v2, '.donegate/stubs/api-hub.stub.d.ts'), 'utf8');
   const routerText = readFileSync(join(v2, '.donegate/ROUTER.md'), 'utf8');
   c.check(
@@ -149,7 +153,9 @@ function runCapsuleAndStubUpgradeChecks(projRoot) {
       routerText.includes('共享治理与跨切面') &&
       routerText.includes('--allow-cross-scope')
   );
+}
 
+function checkSubpackAndOrthoStub(slUi) {
   // D. 验证 @subpack 焦点别名、DOM/action/wb 隐式耦合自动展开、正交兄弟表面索引（过滤 #fff 颜色）与双指标对齐
   const zeroPaths = slUi.capsule.zeroHopFiles.map((f) => f.path);
   const orthoStub = slUi.capsule.siblingStubFiles.find((f) => f.path === 'runner/atlas/wb-ortho.mjs');
@@ -163,7 +169,9 @@ function runCapsuleAndStubUpgradeChecks(projRoot) {
       !slUi.stdout.includes('domIds=[fff') &&
       Boolean(orthoStub && orthoStub.physicalLines >= 35 && orthoStub.maxProceduralFnLines <= 10)
   );
+}
 
+function checkCrossFocusAndLexical(v2) {
   // E. 验证跨卡 --focus 显式告警与 --lexical 词法命中提升（含预算保护与不存在路径必红退 3）
   const slCross = dispatchCommand(['slice', 'ui-deck', '--focus', 'wb-trigger.mjs,src/api/impl.mjs,workflows/preset.json', '--lexical', 'LEXICAL_SPECIAL_NEEDLE'], v2);
   const slBudgetGuard = dispatchCommand(['slice', 'ui-deck', '--lexical', 'LEXICAL_SPECIAL_NEEDLE', '--max-tokens', '5'], v2);
@@ -178,6 +186,15 @@ function runCapsuleAndStubUpgradeChecks(projRoot) {
       slBudgetGuard.capsule.truncatedFiles.includes('runner/atlas/wb-ortho.mjs') &&
       slBogus.exitCode === 3
   );
+}
+
+function runCapsuleAndStubUpgradeChecks(projRoot) {
+  checkIsolationFallback(projRoot);
+  const v2 = setupCapsuleV2Lab(projRoot);
+  const slUi = dispatchCommand(['slice', 'ui-deck', '--focus', '@uiboard'], v2);
+  checkBarrelAndSharedGovernance(v2);
+  checkSubpackAndOrthoStub(slUi);
+  checkCrossFocusAndLexical(v2);
   return v2;
 }
 

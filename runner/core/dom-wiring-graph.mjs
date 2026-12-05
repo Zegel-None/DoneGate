@@ -2,6 +2,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { basename, extname, join } from 'node:path';
 import { maskCommentsAndStrings } from './ast-stub.mjs';
+import { findBalancedEnd } from './js-mask-lexer.mjs';
 import { expandScopeWithWebAssets, extractFileFullstackWiring, indexFullstackEdges } from './dom-wiring-graph/fullstack-edges.mjs';
 
 export { expandScopeWithWebAssets };
@@ -16,14 +17,6 @@ const COMMON_WB_CONTAINERS = new Set([
 
 const ACTION_HANDLER_RE = /\bcase\s+['"]([A-Za-z0-9_:-]{2,64})['"]\s*:|\b(?:action|act|cmd|actName|actionName)\s*===?\s*['"]([A-Za-z0-9_:-]{2,64})['"]|['"]([A-Za-z0-9_:-]{2,64})['"]\s*===?\s*\b(?:action|act|cmd|actName|actionName)\b/g;
 
-function findBal(text, startIdx, openCh, closeCh) {
-  for (let i = startIdx, depth = 0; i < text.length; i++) {
-    if (text[i] === openCh) depth++;
-    else if (text[i] === closeCh && --depth === 0) return i;
-  }
-  return -1;
-}
-
 function parseExportedSubpacksFromContract(contractFileAbs, dirPrefix) {
   if (!existsSync(contractFileAbs)) return null;
   let src = '';
@@ -31,7 +24,7 @@ function parseExportedSubpacksFromContract(contractFileAbs, dirPrefix) {
   const decl = src.match(/export\s+const\s+[A-Z0-9_]*SUBPACKS\s*=\s*(?:Object\.freeze\s*\(\s*)?\{/);
   if (!decl) return null;
   const openBrace = decl.index + decl[0].length - 1;
-  const closeBrace = findBal(src, openBrace, '{', '}');
+  const closeBrace = findBalancedEnd(src, openBrace, '{', '}');
   if (closeBrace < 0) return null;
   const body = src.slice(openBrace + 1, closeBrace);
   const out = {};
@@ -229,7 +222,7 @@ function dwgScanTemplateEnd(source, startIdx) {
 
 function dwgCollectJoinArrayDeductions(masked, lineStarts, deducted) {
   for (const m of masked.matchAll(/\[/g)) {
-    const closeIdx = findBal(masked, m.index, '[', ']');
+    const closeIdx = findBalancedEnd(masked, m.index, '[', ']');
     if (closeIdx < 0 || !/^\s*\.join\s*\(/.test(masked.slice(closeIdx + 1, closeIdx + 24))) continue;
     const sLine = dwgFindLineIndex(lineStarts, m.index), eLine = dwgFindLineIndex(lineStarts, closeIdx);
     if (eLine - sLine + 1 < 12 || /[A-Za-z0-9_$();{}]/.test(masked.slice(m.index + 1, closeIdx))) continue;
@@ -260,14 +253,14 @@ function collectDeductedStaticLines(source, masked, lineStarts) {
 function dwgCollectFunctionSpans(masked, lineStarts) {
   const fnSpans = [];
   for (const fm of masked.matchAll(/\bfunction\s*\*?\s*(?:[A-Za-z_$][\w$]*)?\s*\(/g)) {
-    const cp = findBal(masked, fm.index + fm[0].length - 1, '(', ')');
+    const cp = findBalancedEnd(masked, fm.index + fm[0].length - 1, '(', ')');
     const ob = cp > 0 ? masked.indexOf('{', cp) : -1;
-    const cb = (ob > 0 && ob - cp < 80) ? findBal(masked, ob, '{', '}') : -1;
+    const cb = (ob > 0 && ob - cp < 80) ? findBalancedEnd(masked, ob, '{', '}') : -1;
     if (cb > ob) fnSpans.push([dwgFindLineIndex(lineStarts, fm.index), dwgFindLineIndex(lineStarts, cb)]);
   }
   for (const am of masked.matchAll(/=>\s*(\{)?/g)) {
     const endIdx = am[1] === '{'
-      ? findBal(masked, am.index + am[0].length - 1, '{', '}')
+      ? findBalancedEnd(masked, am.index + am[0].length - 1, '{', '}')
       : masked.indexOf(';', am.index);
     if (endIdx > am.index) fnSpans.push([dwgFindLineIndex(lineStarts, am.index), dwgFindLineIndex(lineStarts, endIdx)]);
   }

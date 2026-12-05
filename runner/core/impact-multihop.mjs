@@ -1,9 +1,11 @@
 // 基于 CBM 静态导入闭包的 <= 3 跳单测与夹具反向追踪（无 CBM 时优雅降级，<= 350 行）
+import { TOOL_ARTIFACT_SKIP } from '../../skill/fs-walk.mjs';
 import { openCbmGraphHandle } from './cockpit-cbm.mjs';
 
 export const IR_TEST_RE = /(^|\/)(tests?|__tests__)(\/|$)|\.(test|spec)\.[a-z0-9]+$|-fixtures\.mjs$|^runner\/self-test\.mjs$/i;
 
-const IR_EXCLUDE_PREFIX_RE = /^(?:归档|参考|设计|证据)\/|(?:^|\/)(?:node_modules|\.git|\.donegate|\.dsh|\.deps|dist|_dist|coverage|reports|\.stryker-tmp)\//i;
+const IR_TOOL_EXCLUDES = TOOL_ARTIFACT_SKIP.map((d) => d.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
+const IR_EXCLUDE_PREFIX_RE = new RegExp(`^(?:归档|参考|设计|证据)/|(?:^|/)(?:node_modules|\\.git|\\.donegate|\\.deps|dist|_dist|coverage|reports|${IR_TOOL_EXCLUDES})/`, 'i');
 
 export function normalizeImpactRelPath(p) {
   return String(p || '').trim().replace(/\\/g, '/').replace(/^(?:\.\/)+/, '');

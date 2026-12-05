@@ -2,6 +2,7 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { sendJson } from './http-utils.mjs';
 import { hagIsSafeId, hagSanitizeId, hagSanitizeSubagentEnv } from '../../shared/subagent-env.mjs';
+import { wfcSanitizeNodeExec } from '../autopilot/index.mjs';
 export { hagIsSafeId, hagSanitizeId, hagSanitizeSubagentEnv };
 
 export const CONTROL_PLANE_TOKEN_HEADER = 'x-donegate-session-token';
@@ -22,13 +23,9 @@ export function hagSanitizeHttpWorkflowPack(rawPack) {
           copy.execution = safeExec;
         }
         if (copy.exec && typeof copy.exec === 'object') {
-          const { nodeArgs: _dropArgs, ...rest } = copy.exec;
-          void _dropArgs;
-          if (rest.kind === 'external_bin' || (!rest.kind && Array.isArray(copy.exec.nodeArgs))) {
-            delete copy.exec;
-          } else {
-            copy.exec = rest;
-          }
+          const sanitized = wfcSanitizeNodeExec(copy.exec);
+          if (sanitized.keep) copy.exec = sanitized.exec;
+          else delete copy.exec;
         }
         return copy;
       })

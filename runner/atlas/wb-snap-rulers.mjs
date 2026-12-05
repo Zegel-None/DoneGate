@@ -209,44 +209,65 @@ function wbSnapBuildAxisPortSnaps(finalPort, axis, crossBase) {
   }));
 }
 
-export function solveVisioMoveSnap(params = {}) {
-  const rawX = Number(params.rawX) || 0, rawY = Number(params.rawY) || 0;
-  const w = Number(params.w) || 252, h = Number(params.h) || 140;
-  if (params.altKey) {
-    return { x: rawX, y: rawY, dx: 0, dy: 0, snappedX: false, snappedY: false, winnerX: null, winnerY: null, portSnaps: [], alignGuides: [], equalGapsX: [], equalGapsY: [] };
-  }
-  const siblings = Array.isArray(params.siblings) ? params.siblings : [];
-  const portPairs = Array.isArray(params.portPairs) ? params.portPairs : [];
-  const alignTol = params.alignTol ?? 7, spaceTol = params.spaceTol ?? 8, portTol = params.portTol ?? 8;
-
-  const winX = pickWinningAxisSnap(
-    solveVisioPortAxisSnap(rawX, portPairs, 'x', portTol),
-    solveVisioEqualSpacingSnap(rawX, rawY, w, h, siblings, 'x', spaceTol),
-    solveVisioCardEdgeSnap(rawX, w, siblings, 'x', alignTol)
-  );
-  const finalX = winX ? winX.targetPos : rawX;
-
-  const winY = pickWinningAxisSnap(
-    solveVisioPortAxisSnap(rawY, portPairs, 'y', portTol),
-    solveVisioEqualSpacingSnap(finalX, rawY, w, h, siblings, 'y', spaceTol),
-    solveVisioCardEdgeSnap(rawY, h, siblings, 'y', alignTol)
-  );
-  const finalY = winY ? winY.targetPos : rawY;
-
-  const finalSpaceX = solveVisioEqualSpacingSnap(finalX, finalY, w, h, siblings, 'x', 0.5);
-  const finalSpaceY = solveVisioEqualSpacingSnap(finalX, finalY, w, h, siblings, 'y', 0.5);
-  const portSnaps = [
-    ...wbSnapBuildAxisPortSnaps(solveVisioPortAxisSnap(finalX, portPairs, 'x', 0.5), 'x', finalY),
-    ...wbSnapBuildAxisPortSnaps(solveVisioPortAxisSnap(finalY, portPairs, 'y', 0.5), 'y', finalX)
-  ];
+function wbSnapReadMoveDefaults(params) {
+  const rawX = Number(params.rawX) || 0;
+  const rawY = Number(params.rawY) || 0;
+  const w = Number(params.w) || 252;
+  const h = Number(params.h) || 140;
   return {
-    x: finalX, y: finalY, dx: finalX - rawX, dy: finalY - rawY,
+    rawX, rawY, w, h,
+    siblings: Array.isArray(params.siblings) ? params.siblings : [],
+    portPairs: Array.isArray(params.portPairs) ? params.portPairs : [],
+    alignTol: params.alignTol ?? 7,
+    spaceTol: params.spaceTol ?? 8,
+    portTol: params.portTol ?? 8
+  };
+}
+
+function wbSnapEmptyMoveResult(rawX, rawY) {
+  return {
+    x: rawX, y: rawY, dx: 0, dy: 0,
+    snappedX: false, snappedY: false, winnerX: null, winnerY: null,
+    portSnaps: [], alignGuides: [], equalGapsX: [], equalGapsY: []
+  };
+}
+
+function wbSnapResolveAxisWinner(pos, crossPos, size, cfg, axis) {
+  const isY = axis === 'y';
+  const sx = isY ? crossPos : pos;
+  const sy = isY ? pos : crossPos;
+  return pickWinningAxisSnap(
+    solveVisioPortAxisSnap(pos, cfg.portPairs, axis, cfg.portTol),
+    solveVisioEqualSpacingSnap(sx, sy, cfg.w, cfg.h, cfg.siblings, axis, cfg.spaceTol),
+    solveVisioCardEdgeSnap(pos, size, cfg.siblings, axis, cfg.alignTol)
+  );
+}
+
+function wbSnapCollectSpaceSegments(finalX, finalY, w, h, siblings, axis) {
+  const res = solveVisioEqualSpacingSnap(finalX, finalY, w, h, siblings, axis, 0.5);
+  return res && res.segments.length >= 2 ? res.segments : [];
+}
+
+export function solveVisioMoveSnap(params = {}) {
+  const cfg = wbSnapReadMoveDefaults(params);
+  if (params.altKey) return wbSnapEmptyMoveResult(cfg.rawX, cfg.rawY);
+
+  const winX = wbSnapResolveAxisWinner(cfg.rawX, cfg.rawY, cfg.w, cfg, 'x');
+  const finalX = winX ? winX.targetPos : cfg.rawX;
+  const winY = wbSnapResolveAxisWinner(cfg.rawY, finalX, cfg.h, cfg, 'y');
+  const finalY = winY ? winY.targetPos : cfg.rawY;
+
+  return {
+    x: finalX, y: finalY, dx: finalX - cfg.rawX, dy: finalY - cfg.rawY,
     snappedX: Boolean(winX), snappedY: Boolean(winY),
     winnerX: winX ? winX.kind : null, winnerY: winY ? winY.kind : null,
-    portSnaps,
-    alignGuides: collectVisioMatchedAlignGuides(finalX, finalY, w, h, siblings),
-    equalGapsX: (finalSpaceX && finalSpaceX.segments.length >= 2) ? finalSpaceX.segments : [],
-    equalGapsY: (finalSpaceY && finalSpaceY.segments.length >= 2) ? finalSpaceY.segments : []
+    portSnaps: [
+      ...wbSnapBuildAxisPortSnaps(solveVisioPortAxisSnap(finalX, cfg.portPairs, 'x', 0.5), 'x', finalY),
+      ...wbSnapBuildAxisPortSnaps(solveVisioPortAxisSnap(finalY, cfg.portPairs, 'y', 0.5), 'y', finalX)
+    ],
+    alignGuides: collectVisioMatchedAlignGuides(finalX, finalY, cfg.w, cfg.h, cfg.siblings),
+    equalGapsX: wbSnapCollectSpaceSegments(finalX, finalY, cfg.w, cfg.h, cfg.siblings, 'x'),
+    equalGapsY: wbSnapCollectSpaceSegments(finalX, finalY, cfg.w, cfg.h, cfg.siblings, 'y')
   };
 }
 
@@ -390,7 +411,8 @@ const WB_SNAP_SOLVER_FNS = [
   wbSnapMatchAxisGuides, collectVisioMatchedAlignGuides,
   wbSnapProjectCrossSiblings, wbSnapCandBetween, wbSnapCandStep, wbSnapPickBestSpacingCand,
   wbSnapWalkGapSide, wbSnapFormatGapSegment, solveVisioEqualSpacingSnap,
-  pickWinningAxisSnap, wbSnapBuildAxisPortSnaps, solveVisioMoveSnap,
+  pickWinningAxisSnap, wbSnapBuildAxisPortSnaps, wbSnapReadMoveDefaults, wbSnapEmptyMoveResult,
+  wbSnapResolveAxisWinner, wbSnapCollectSpaceSegments, solveVisioMoveSnap,
   wbSnapRenderGapRulerSvg, wbSnapRenderPortSnapSvg, renderVisioSnapSvgMarkup,
   wbSnapReadLeadWorldOrigin, wbSnapCollectWorkshopMoveEdges, wbSnapCollectSandboxFlowMoveEdges,
   collectConnectedPortPairsForMove, computeMoveWithVsSnap

@@ -1,8 +1,7 @@
 #!/usr/bin/env node
 // 四维结构化提交与认知复杂度硬门禁（融合 Google Small CLs 测试豁免、Cisco 250/450 双水位、6/10 散度锁、Campbell 2018 认知复杂度与反压行钻空子 + C2/C3/C4/C5/C6）
 // 退出码（§八 四值）：0 通过 / 1 检出超量、高认知复杂度、压行天书、作弊、省略删码或未认领野文件 / 2 逃生口滥用 / 3 环境或 git 读取错误
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -10,6 +9,8 @@ import { readJsonStrict } from './io.mjs';
 import { validateDecisionFiveSections } from './check-decisions.mjs';
 import { analyzeCodeComplexityAndGolfing, auditRepository4DWithStats } from './cognitive-complexity.mjs';
 import { DEFAULT_HYGIENE_BUDGETS, computeRelocatedCodeLines, countEffectiveCodeLines, loadHygieneBudgets } from './commit-hygiene-metrics.mjs';
+import { buildHygieneRedResults } from './check-commit-hygiene/red-self-test.mjs';
+import { runRepoFourDimAuditCli } from './check-commit-hygiene/repo-audit.mjs';
 
 export { DEFAULT_HYGIENE_BUDGETS, computeRelocatedCodeLines, countEffectiveCodeLines };
 
@@ -41,17 +42,20 @@ const CONFLICT_MARKER_RE = /^(?:<{7}\s|={7}\s*$|>{7}\s)/;
 const ASSERT_TOKEN_RE = /\b(?:expect\s*\(|assert(?:\.[a-zA-Z]+)?\s*\(|assert\s+\S|c\.check\s*\()/;
 const ALLOW_MARKER_RE = /(?:\/\/|#)\s*dg-allow\s*:(.*)$/;
 
+function hyReadContractScopes(contractPath, scopes) {
+  const r = readJsonStrict(contractPath);
+  if (!r.ok || !r.value || r.value.retired) return;
+  for (const s of (Array.isArray(r.value.scope) ? r.value.scope : [])) {
+    if (typeof s === 'string' && s.trim()) scopes.push(s.trim().replace(/\\/g, '/').replace(/^\.\//, ''));
+  }
+}
+
 function loadActiveContractScopes(projectRoot) {
   const cDir = join(projectRoot, 'contracts');
   if (!existsSync(cDir)) return [];
   const scopes = [];
   for (const e of readdirSync(cDir, { withFileTypes: true })) {
-    if (!e.isDirectory()) continue;
-    const r = readJsonStrict(join(cDir, e.name, 'contract.json'));
-    if (!r.ok || !r.value || r.value.retired) continue;
-    for (const s of (Array.isArray(r.value.scope) ? r.value.scope : [])) {
-      if (typeof s === 'string' && s.trim()) scopes.push(s.trim().replace(/\\/g, '/').replace(/^\.\//, ''));
-    }
+    if (e.isDirectory()) hyReadContractScopes(join(cDir, e.name, 'contract.json'), scopes);
   }
   return scopes;
 }
@@ -81,14 +85,16 @@ export function cleanScratchDir(projectRoot) {
   return { cleaned };
 }
 
+function hyIsQuarantineTarget(p, allowedSet, scopes) {
+  const seg0 = p.includes('/') ? p.split('/')[0] : null;
+  if (seg0 && ROGUE_ROOT_DIR_RE.test(seg0) && !allowedSet.has(seg0)) return true;
+  if (/\.(bak|orig|tmp|swp)$/i.test(p) || /(?:_copy|-copy|_backup)\./i.test(p)) return true;
+  return scopes.length > 0 && CODE_EXT_RE.test(p) && !TEST_FILE_RE.test(p) && !ROOT_CONFIG_FILE_RE.test(p) && !isClaimedByScopes(p, scopes);
+}
+
 export function quarantineUnclaimedFiles(projectRoot) {
   const budgets = loadHygieneBudgets(projectRoot), allowedSet = new Set(budgets.allowedRootDirs), scopes = loadActiveContractScopes(projectRoot);
-  const targets = listUntrackedFiles(projectRoot).filter((p) => {
-    const seg0 = p.includes('/') ? p.split('/')[0] : null;
-    if (seg0 && ROGUE_ROOT_DIR_RE.test(seg0) && !allowedSet.has(seg0)) return true;
-    if (/\.(bak|orig|tmp|swp)$/i.test(p) || /(?:_copy|-copy|_backup)\./i.test(p)) return true;
-    return scopes.length > 0 && CODE_EXT_RE.test(p) && !TEST_FILE_RE.test(p) && !ROOT_CONFIG_FILE_RE.test(p) && !isClaimedByScopes(p, scopes);
-  });
+  const targets = listUntrackedFiles(projectRoot).filter((p) => hyIsQuarantineTarget(p, allowedSet, scopes));
   if (targets.length === 0) return { moved: [], batchDir: null };
   const stamp = new Date().toISOString().replace(/[:.]/g, '-'), qRoot = join(projectRoot, '.donegate', 'quarantine'), batchDir = join(qRoot, stamp);
   mkdirSync(batchDir, { recursive: true });
@@ -152,6 +158,19 @@ function applyAllowOrFail(line, p, rulePrefix, ruleKey, failMsg, ctx) {
   }
 }
 
+function hyCheckDeletedAsserts(f, p, ctx) {
+  if (f.isNew) return;
+  const compPrefix = p.replace(/\.[a-z0-9]+$/i, '/');
+  const addedAsserts = ctx.files
+    .filter((x) => x.path === p || (compPrefix !== p && x.path.replace(/\\/g, '/').startsWith(compPrefix)))
+    .reduce((sum, x) => sum + x.added.filter((l) => ASSERT_TOKEN_RE.test(l)).length, 0);
+  const removedAsserts = f.removed.filter((l) => ASSERT_TOKEN_RE.test(l)).length;
+  const hasValidDecision = ctx.files.some((x) => x.isNew && /^decisions\/\d{4}-\d{2}-\d{2}-.+\.md$/.test(x.path));
+  if (removedAsserts > addedAsserts && !hasValidDecision && !ctx.budgetBypassed) {
+    ctx.fails.push(`C2 疑似删断言凑绿 (${p})：删除了 ${removedAsserts} 处断言但仅新增 ${addedAsserts} 处（确需废弃无效断言请同步新增 decisions/ 记录说明）`);
+  }
+}
+
 function hyAuditTestCheats(f, p, isFixture, ctx) {
   for (const line of f.added) {
     if (isFixture && /^\s*(?:check|t|writeFileSync|\{ name:)/.test(line)) continue;
@@ -162,14 +181,7 @@ function hyAuditTestCheats(f, p, isFixture, ctx) {
       }
     }
   }
-  if (!f.isNew) {
-    const addedAsserts = f.added.filter((l) => ASSERT_TOKEN_RE.test(l)).length;
-    const removedAsserts = f.removed.filter((l) => ASSERT_TOKEN_RE.test(l)).length;
-    const hasValidDecision = ctx.files.some((x) => x.isNew && /^decisions\/\d{4}-\d{2}-\d{2}-.+\.md$/.test(x.path));
-    if (removedAsserts > addedAsserts && !hasValidDecision && !ctx.budgetBypassed) {
-      ctx.fails.push(`C2 疑似删断言凑绿 (${p})：删除了 ${removedAsserts} 处断言但仅新增 ${addedAsserts} 处（确需废弃无效断言请同步新增 decisions/ 记录说明）`);
-    }
-  }
+  hyCheckDeletedAsserts(f, p, ctx);
 }
 
 function hyReadTargetSource(projectRoot, relPath, absFile, mode) {
@@ -180,24 +192,41 @@ function hyReadTargetSource(projectRoot, relPath, absFile, mode) {
   return existsSync(absFile) ? readFileSync(absFile, 'utf8') : null;
 }
 
+function hyMatchesBannedRule(bp, p, line) {
+  if (bp.pathRe && !bp.pathRe.test(p)) return false;
+  if (bp.excludeRe && bp.excludeRe.test(p)) return false;
+  return bp.re.test(line);
+}
+
+function hyAuditAddedLineHandroll(line, p, isConcreteAdapter, ctx) {
+  if (/^\s*(?:\/\/|\*|\/\*|#)/.test(line)) return;
+  if (isConcreteAdapter && /from\s+['"](?:node:)?(?:crypto|child_process)['"]/.test(line)) {
+    applyAllowOrFail(line, p, 'C6', 'C6:adapter-primitive', `C6 反手搓拦截 (${p})：具体适配器禁止直引 node:crypto 或 node:child_process，请调 ./_shared.mjs → ${line.trim().slice(0, 90)}`, ctx);
+  }
+  if (/^(?:runner|skill)\/.*\.mjs$/.test(p) && p !== 'skill/hash.mjs' && p !== 'skill/adapters/_shared.mjs' && /\bcreateHash\s*\(\s*['"]sha256['"]\s*\)/.test(line)) {
+    applyAllowOrFail(line, p, 'C6', 'C6:dup-sha256', `C6 反手搓拦截 (${p})：禁止重复手搓 createHash('sha256')，请复用 skill/hash.mjs 的 sha256() → ${line.trim().slice(0, 90)}`, ctx);
+  }
+  for (const bp of ctx.compiledBanned) {
+    if (hyMatchesBannedRule(bp, p, line)) {
+      applyAllowOrFail(line, p, 'C6', `C6:${bp.id}`, `C6 公共库防手搓拦截 [${bp.id}] (${p})：${bp.message} → ${line.trim().slice(0, 90)}`, ctx);
+    }
+  }
+}
+
 function hyAuditAntiHandroll(f, p, src, ctx) {
   const isConcreteAdapter = /^skill\/adapters\/(?!_)[^/]+\.mjs$/.test(p);
   if (isConcreteAdapter && typeof src === 'string') {
     const adpLines = src.split(/\r?\n/).length;
     if (adpLines > 90) ctx.fails.push(`C6 具体适配器行数超限 (${p})：当前 ${adpLines} 行 > 上限 90 行（请复用 ./_shared.mjs 的 runAdapter）`);
   }
+  for (const line of f.added) hyAuditAddedLineHandroll(line, p, isConcreteAdapter, ctx);
+}
+
+function hyAuditCodeSlop(f, p, ctx) {
   for (const line of f.added) {
-    if (/^\s*(?:\/\/|\*|\/\*|#)/.test(line)) continue;
-    if (isConcreteAdapter && /from\s+['"](?:node:)?(?:crypto|child_process)['"]/.test(line)) {
-      applyAllowOrFail(line, p, 'C6', 'C6:adapter-primitive', `C6 反手搓拦截 (${p})：具体适配器禁止直引 node:crypto 或 node:child_process，请调 ./_shared.mjs → ${line.trim().slice(0, 90)}`, ctx);
-    }
-    if (/^(?:runner|skill)\/.*\.mjs$/.test(p) && p !== 'skill/hash.mjs' && p !== 'skill/adapters/_shared.mjs' && /\bcreateHash\s*\(\s*['"]sha256['"]\s*\)/.test(line)) {
-      applyAllowOrFail(line, p, 'C6', 'C6:dup-sha256', `C6 反手搓拦截 (${p})：禁止重复手搓 createHash('sha256')，请复用 skill/hash.mjs 的 sha256() → ${line.trim().slice(0, 90)}`, ctx);
-    }
-    for (const bp of ctx.compiledBanned) {
-      if ((!bp.pathRe || bp.pathRe.test(p)) && (!bp.excludeRe || !bp.excludeRe.test(p)) && bp.re.test(line)) {
-        applyAllowOrFail(line, p, 'C6', `C6:${bp.id}`, `C6 公共库防手搓拦截 [${bp.id}] (${p})：${bp.message} → ${line.trim().slice(0, 90)}`, ctx);
-      }
+    for (const pat of CODE_SLOP_PATTERNS) {
+      if (ctx.budgets?.blockEmptyCatch === false && pat.name.includes('空 catch')) continue;
+      if (pat.re.test(line)) applyAllowOrFail(line, p, 'C3', `C3:${pat.name}`, `C3 源码反空壳拦截 [${pat.name}] (${p})：${line.trim().slice(0, 100)}`, ctx);
     }
   }
 }
@@ -205,14 +234,7 @@ function hyAuditAntiHandroll(f, p, src, ctx) {
 function auditCodeFileRules(f, p, src, isFixture, isTestFile, ctx) {
   if (isTestFile) hyAuditTestCheats(f, p, isFixture, ctx);
   if (!isFixture) hyAuditAntiHandroll(f, p, src, ctx);
-  if (!isTestFile && !isFixture) {
-    for (const line of f.added) {
-      for (const pat of CODE_SLOP_PATTERNS) {
-        if (ctx.budgets?.blockEmptyCatch === false && pat.name.includes('空 catch')) continue;
-        if (pat.re.test(line)) applyAllowOrFail(line, p, 'C3', `C3:${pat.name}`, `C3 源码反空壳拦截 [${pat.name}] (${p})：${line.trim().slice(0, 100)}`, ctx);
-      }
-    }
-  }
+  if (!isTestFile && !isFixture) hyAuditCodeSlop(f, p, ctx);
 }
 
 function hyRangeOverlaps(startA, endA, ranges) {
@@ -282,11 +304,7 @@ function hyAuditNewDecisionFile(p, projectRoot, fails) {
   if (!dv.ok) fails.push(`C4 新决策记录必须包含 §2.5 完整五段非空章节 (${p})：缺 [${dv.missing.join('、')}] 空 [${dv.empty.join('、')}]`);
 }
 
-function hyAuditFilePathHygiene(f, p, isFixture, projectRoot, allowedRootSet, fails) {
-  if (!isFixture) {
-    const conflictLine = f.added.find((line) => CONFLICT_MARKER_RE.test(line));
-    if (conflictLine) fails.push(`C3 发现未解决的 Git 合并冲突标记 (${p})：${conflictLine.trim().slice(0, 60)}`);
-  }
+function hyAuditDraftAndShardNames(f, p, isFixture, fails) {
   if (/\.(bak|orig|tmp|swp)$/i.test(p) || /(?:_copy|-copy|_backup)\./i.test(p)) {
     fails.push(`C4 禁止提交临时或备份文件：${p}`);
   }
@@ -297,6 +315,14 @@ function hyAuditFilePathHygiene(f, p, isFixture, projectRoot, allowedRootSet, fa
   if (f.isNew && !isFixture && MECHANICAL_SHARD_RE.test(p)) {
     fails.push(`C4 禁止机械按字母/序号切碎代码文件 (${p})：请按职责语义命名模块`);
   }
+}
+
+function hyAuditFilePathHygiene(f, p, isFixture, projectRoot, allowedRootSet, fails) {
+  if (!isFixture) {
+    const conflictLine = f.added.find((line) => CONFLICT_MARKER_RE.test(line));
+    if (conflictLine) fails.push(`C3 发现未解决的 Git 合并冲突标记 (${p})：${conflictLine.trim().slice(0, 60)}`);
+  }
+  hyAuditDraftAndShardNames(f, p, isFixture, fails);
   if (f.isNew && /^decisions\/[^/]+\.md$/.test(p)) hyAuditNewDecisionFile(p, projectRoot, fails);
   const seg0 = p.includes('/') ? p.split('/')[0] : null;
   if ((f.isNew || f.isRename) && seg0 && ROGUE_ROOT_DIR_RE.test(seg0) && !allowedRootSet.has(seg0)) {
@@ -416,27 +442,31 @@ function hyRecordBypassesIfNeeded(projectRoot, bypasses, opts) {
   }
 }
 
-export function auditCommitDiff(projectRoot, opts = {}) {
+function hyRunCommitDiffGit(projectRoot, opts) {
   const mode = opts.range ? 'range' : 'staged';
   const gitArgs = mode === 'range'
     ? ['-C', projectRoot, '-c', 'core.quotepath=false', 'diff', '--unified=0', opts.range]
     : ['-C', projectRoot, '-c', 'core.quotepath=false', 'diff', '--cached', '--unified=0'];
   const diffR = spawnSync('git', gitArgs, { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
+  return { mode, diffR };
+}
+
+const hyEmptyStats = () => ({ codeFiles: 0, prodFiles: 0, testFiles: 0, codeAdded: 0, prodAdded: 0, testAdded: 0, relocatedCodeLines: 0, netNewCodeLines: 0 });
+const hyResolveProdCap = (opts, budgets) => (opts.budgets?.maxCommitFiles && !opts.budgets?.maxProdCommitFiles ? Number(opts.budgets.maxCommitFiles) : budgets.maxProdCommitFiles);
+
+export function auditCommitDiff(projectRoot, opts = {}) {
+  const { mode, diffR } = hyRunCommitDiffGit(projectRoot, opts);
   if (diffR.status !== 0) return { exitCode: 3, fails: [`无法读取 git diff (${mode})：${diffR.stderr || ''}`], warnings: [], bypasses: [] };
 
   const budgets = { ...loadHygieneBudgets(projectRoot), ...opts.budgets };
-  const explicitProdFileCap = opts.budgets?.maxCommitFiles && !opts.budgets?.maxProdCommitFiles
-    ? Number(opts.budgets.maxCommitFiles)
-    : budgets.maxProdCommitFiles;
+  const explicitProdFileCap = hyResolveProdCap(opts, budgets);
   const allowedRootSet = new Set(budgets.allowedRootDirs || []), activeScopes = loadActiveContractScopes(projectRoot);
   const { activeFiles: files, deletedFiles } = parseUnifiedDiff(diffR.stdout || '');
   const fails = [], warnings = [], abuses = [], bypasses = [];
   const compiledBanned = hyCompileBannedRules(budgets.bannedPatterns, abuses);
 
   if (mode === 'staged' && opts.checkUntracked !== false) hyAuditUntrackedRogueDirs(projectRoot, allowedRootSet, fails);
-  if (files.length === 0 && fails.length === 0) {
-    return { exitCode: 0, fails: [], warnings: [], bypasses: [], stats: { codeFiles: 0, prodFiles: 0, testFiles: 0, codeAdded: 0, prodAdded: 0, testAdded: 0, relocatedCodeLines: 0, netNewCodeLines: 0 } };
-  }
+  if (files.length === 0 && fails.length === 0) return { exitCode: 0, fails: [], warnings: [], bypasses: [], stats: hyEmptyStats() };
 
   const budgetBypassed = hyResolveBudgetBypass(opts, abuses, bypasses);
   const ruleCtx = { files, compiledBanned, budgetBypassed, budgets, fails, abuses, bypasses };
@@ -448,368 +478,33 @@ export function auditCommitDiff(projectRoot, opts = {}) {
   return { exitCode: fails.length > 0 ? 1 : 0, fails, warnings, bypasses, stats };
 }
 
-function runExtendedFourDimCases(makeRepo, stage, commit, t) {
-  const dSplit = makeRepo('relocated-split', true);
-  const origLines = Array.from({ length: 330 }, (_, i) => `  const stepValue${i} = input + ${i * 3 + 100};`).join('\n');
-  writeFileSync(join(dSplit, 'src/monolith.mjs'), `export function runPipeline(input) {\n${origLines}\n  return stepValue329;\n}\n`);
-  commit(dSplit, 'seed-monolith');
-  const partA = Array.from({ length: 170 }, (_, i) => `  const stepValue${i} = input + ${i * 3 + 100};`).join('\n');
-  const partB = Array.from({ length: 160 }, (_, i) => `  const stepValue${i + 170} = input + ${(i + 170) * 3 + 100};`).join('\n');
-  writeFileSync(join(dSplit, 'src/monolith.mjs'), `import { runFirst } from './stage-first.mjs';\nimport { runSecond } from './stage-second.mjs';\nexport const runPipeline = (input) => runSecond(runFirst(input));\n`);
-  writeFileSync(join(dSplit, 'src/stage-first.mjs'), `export function runFirst(input) {\n${partA}\n  return stepValue169;\n}\n`);
-  writeFileSync(join(dSplit, 'src/stage-second.mjs'), `export function runSecond(input) {\n${partB}\n  return stepValue329;\n}\n`);
-  stage(dSplit);
-  const rSplit = auditCommitDiff(dSplit, { budgetBypassReason: '' });
-  t('正样本 (维度2 重定位拆分净增豁免)：+339/-333 拆分子模块（净增仅数行）→ 平滑放行退 0',
-    rSplit.exitCode === 0 && rSplit.stats.prodAdded > 300 && rSplit.stats.relocatedCodeLines >= 320 && rSplit.stats.netNewCodeLines <= 20, rSplit.fails.join('；'));
-
-  const dTwoTier = makeRepo('two-tier-with-tests');
-  writeFileSync(join(dTwoTier, 'src/feature.mjs'), Array.from({ length: 320 }, (_, i) => `export const cfgItem${i} = ${i * 2 + 1};`).join('\n') + '\n');
-  writeFileSync(join(dTwoTier, 'tests/feature.test.mjs'), Array.from({ length: 520 }, (_, i) => `expect(cfgItem${i % 320}).toBe(${(i % 320) * 2 + 1});`).join('\n') + '\n');
-  stage(dTwoTier);
-  const rTwoTier = auditCommitDiff(dTwoTier, { budgetBypassReason: '' });
-  t('正样本 (维度1+2 测试代码豁免与 251–450 软预警放行)：320 行生产代码 + 520 行同批单测 → 退 0 且给出软提示',
-    rTwoTier.exitCode === 0 && rTwoTier.stats.testAdded >= 520 && rTwoTier.stats.netNewCodeLines === 320 &&
-    rTwoTier.warnings.some((w) => w.includes('弹性放行区间')), rTwoTier.fails.join('；'));
-
-  const dCap = makeRepo('raw-cap');
-  const capBody = Array.from({ length: 920 }, (_, i) => `  const movedStmt${i} = base + ${i + 10000};`).join('\n');
-  writeFileSync(join(dCap, 'src/giant.mjs'), `export function giant(base) {\n${capBody}\n}\n`);
-  commit(dCap, 'seed-giant');
-  writeFileSync(join(dCap, 'src/giant.mjs'), 'export const giant = () => 0;\n');
-  writeFileSync(join(dCap, 'src/relocated.mjs'), `export function relocated(base) {\n${capBody}\n}\n`);
-  stage(dCap);
-  const rCap = auditCommitDiff(dCap, { budgetBypassReason: '' });
-  t('必红样本 10 (维度2 900 原始硬顶守卫)：单笔 +923/-922 巨量重写被拦截 → 必红退 1',
-    rCap.exitCode === 1 && rCap.fails.some((f) => f.includes('触发原始硬顶')), rCap.fails.join('；'));
-
-  const dDecl = makeRepo('decl-fn');
-  const htmlTpl = Array.from({ length: 190 }, (_, i) => `  <div class="row-${i}"><span>\${title}</span></div>`).join('\n');
-  const joinArr = Array.from({ length: 175 }, (_, i) => `    '.item-${i} { display: flex; }',`).join('\n');
-  const switchCases = Array.from({ length: 18 }, (_, i) => `    case ${i}: return 'label-${i}';`).join('\n');
-  const declSrc = [
-    'export function renderWorkbenchView(title, code) {',
-    '  const safe = String(title || "");',
-    '  switch (code) {',
-    switchCases,
-    '    default: break;',
-    '  }',
-    '  const tpl = String.raw`',
-    htmlTpl,
-    '  `;',
-    '  const styles = [',
-    joinArr,
-    "  ].join('\\n');",
-    '  return safe + tpl + styles;',
-    '}'
-  ].join('\n') + '\n';
-  const mDecl = countEffectiveCodeLines(declSrc);
-  writeFileSync(join(dDecl, 'src/view.mjs'), declSrc);
-  stage(dDecl);
-  const rDecl = auditCommitDiff(dDecl, { budgetBypassReason: '', budgets: { maxCommitCodeLines: 600 } });
-  t('正样本 (维度4 声明式模板与扁平 switch 低认知复杂度)：18 分支 switch 仅计 +1 认知复杂度且长模板折算零误报',
-    mDecl.maxFnLines <= 42 && rDecl.exitCode === 0 && !rDecl.warnings.some((w) => w.includes('认知复杂度')), rDecl.fails.join('；'));
-
-  const dCog = makeRepo('cog-pyramid');
-  const pyramidSrc = [
-    'export function tangledPyramid(items, flags) {',
-    '  let total = 0;',
-    '  for (const item of items) {',
-    '    if (item.active) {',
-    '      for (const sub of item.children) {',
-    '        if (sub.valid && !sub.skip || flags.force) {',
-    '          while (sub.retries > 0) {',
-    '            if (sub.mode === 1) {',
-    '              total += sub.weight > 5 ? (flags.boost ? 10 : 5) : 1;',
-    '            }',
-    '            sub.retries--;',
-    '          }',
-    '        }',
-    '      }',
-    '    }',
-    '  }',
-    '  return total;',
-    '}'
-  ].join('\n') + '\n';
-  writeFileSync(join(dCog, 'src/pyramid.mjs'), pyramidSrc);
-  stage(dCog);
-  const rCog = auditCommitDiff(dCog, { budgetBypassReason: '' });
-  t('必红样本 11 (维度4 认知复杂度超 25 硬拦截)：仅 18 行但 6 层深嵌套金字塔函数（认知复杂度 >25）被精准拦截 → 必红退 1',
-    rCog.exitCode === 1 && rCog.fails.some((f) => f.includes('函数认知复杂度超限') && f.includes('tangledPyramid')), rCog.fails.join('；'));
-
-  const dGolf = makeRepo('code-golf');
-  const golfLine = 'export function g(a, b, c) { let x = a + 1; let y = b + 2; let z = c + 3; return x + y + z; }\n';
-  const ternLine = 'export const pick = (x) => x === 1 ? "a" : x === 2 ? "b" : x === 3 ? "c" : x === 4 ? "d" : "e";\n';
-  writeFileSync(join(dGolf, 'src/golf.mjs'), golfLine + ternLine);
-  stage(dGolf);
-  const rGolf = auditCommitDiff(dGolf, { budgetBypassReason: '' });
-  t('必红样本 12 (维度4 C4g 反压行钻空子拦截)：单行硬塞 4 条语句或单行 4 重三元天书均被当场拦截 → 必红退 1',
-    rGolf.exitCode === 1 && rGolf.fails.filter((f) => f.includes('C4g 反压行钻空子拦截')).length === 2, rGolf.fails.join('；'));
-}
-
-function hyStageRepo(d) {
-  spawnSync('git', ['-C', d, 'add', '.']);
-}
-
-function hyCommitRepo(d, m) {
-  hyStageRepo(d);
-  spawnSync('git', ['-C', d, '-c', 'commit.gpgsign=false', 'commit', '-q', '-m', m]);
-}
-
-function hyMakeTestRepo(tmp, name, withContract = false) {
-  const d = join(tmp, name);
-  mkdirSync(join(d, 'src'), { recursive: true });
-  mkdirSync(join(d, 'tests'), { recursive: true });
-  mkdirSync(join(d, 'decisions'), { recursive: true });
-  if (withContract) {
-    mkdirSync(join(d, 'contracts/c1'), { recursive: true });
-    writeFileSync(join(d, 'contracts/c1/contract.json'), JSON.stringify({ id: 'c1', scope: ['src/'], obligations: [] }));
-  }
-  writeFileSync(join(d, '.gitignore'), '.donegate/\n');
-  writeFileSync(join(d, 'src/app.mjs'), 'export const run = (x) => x + 1;\n');
-  writeFileSync(join(d, 'tests/app.test.mjs'), 'import { expect, it } from "vitest";\nit("ok", () => {\n  expect(1 + 1).toBe(2);\n  expect(2 + 2).toBe(4);\n});\n');
-  writeFileSync(join(d, 'decisions/2026-11-21-01-init.md'), '# init\n');
-  spawnSync('git', ['-C', d, 'init', '-q']);
-  spawnSync('git', ['-C', d, 'config', 'user.email', 't@local']);
-  spawnSync('git', ['-C', d, 'config', 'user.name', 'T']);
-  hyCommitRepo(d, 'base');
-  return d;
-}
-
-function runCoreHygieneRedCases(makeRepo, stage, commit, t) {
-  const dGood = makeRepo('good', true);
-  const richComments = Array.from({ length: 520 }, (_, i) => `// 详尽设计注释第 ${i} 行（不计入有效代码行上限）`).join('\n');
-  writeFileSync(join(dGood, 'src/documented.mjs'), richComments + '\nexport const documentedApi = (x) => x * 2;\n');
-  commit(dGood, 'seed-doc');
-  writeFileSync(join(dGood, 'src/documented.mjs'), richComments + '\nexport const documentedApi = (x) => x * 2;\nexport const nextApi = (x) => x + 3;\n');
-  stage(dGood);
-  const rGood = auditCommitDiff(dGood, { recordBypasses: false, budgetBypassReason: '' });
-  t('好样本：有效代码行智能剥离 520 行注释（总 523 行但仅 2 有效行）→ 退 0 不误伤', rGood.exitCode === 0, rGood.fails.join('；'));
-
-  const dBig = makeRepo('big');
-  writeFileSync(join(dBig, 'src/huge.mjs'), Array.from({ length: 465 }, (_, i) => `export const v${i} = ${i};`).join('\n') + '\n');
-  stage(dBig);
-  const rBig = auditCommitDiff(dBig, { budgetBypassReason: '' });
-  t('必红样本 1 (维度2)：单次提交超 450 行净增生产代码 → 必红退 1', rBig.exitCode === 1 && rBig.fails.some((f) => f.includes('生产代码加行数超预算')));
-
-  const dMany = makeRepo('many');
-  for (let i = 0; i < 7; i++) writeFileSync(join(dMany, `src/f${i}.mjs`), `export const a = ${i};\n`);
-  stage(dMany);
-  const rMany = auditCommitDiff(dMany, { budgetBypassReason: '' });
-  t('必红样本 2 (维度3)：单次提交跨 7 个生产源码文件（>6 上限）→ 必红退 1', rMany.exitCode === 1 && rMany.fails.some((f) => f.includes('生产源码文件数超预算')));
-
-  const dSkip = makeRepo('skip');
-  writeFileSync(join(dSkip, 'tests/app.test.mjs'), 'it.skip("broken", () => {\n  expect(true).toBe(true);\n});\n');
-  stage(dSkip);
-  const rSkip = auditCommitDiff(dSkip, { budgetBypassReason: '' });
-  t('必红样本 3 (C2)：测试加 it.skip / 恒真断言 / 净删断言 → 必红退 1', rSkip.exitCode === 1 && rSkip.fails.some((f) => f.includes('跳过用例')) && rSkip.fails.some((f) => f.includes('疑似删断言')));
-
-  const dSlop = makeRepo('slop');
-  writeFileSync(join(dSlop, 'src/app.mjs'), 'export function f() {\n  // TODO: finish later\n  try { work(); } catch (e) {}\n}\n');
-  stage(dSlop);
-  const rSlop = auditCommitDiff(dSlop, { budgetBypassReason: '' });
-  t('必红样本 4 (C3)：源码留 TODO 占位与空 catch {} 吞错 → 必红退 1', rSlop.exitCode === 1 && rSlop.fails.some((f) => f.includes('未完成占位符')) && rSlop.fails.some((f) => f.includes('空 catch')));
-
-  const dElide = makeRepo('elide');
-  writeFileSync(join(dElide, 'src/app.mjs'), 'export function f() {\n  // ... existing code ...\n}\n<<<<<<< HEAD\n');
-  stage(dElide);
-  const rElide = auditCommitDiff(dElide, { budgetBypassReason: '' });
-  t('必红样本 5 (C3b/C3c)：写 // ... existing code ... 省略删码与冲突标记残留 → 必红退 1', rElide.exitCode === 1 && rElide.fails.some((f) => f.includes('懒惰省略')) && rElide.fails.some((f) => f.includes('合并冲突标记')));
-
-  const dMess = makeRepo('mess');
-  writeFileSync(join(dMess, 'decisions/2026-11-21-无序号补记.md'), '# bad order\n');
-  writeFileSync(join(dMess, 'src/plan_v2.md'), '# draft\n');
-  writeFileSync(join(dMess, 'src/logic-a.mjs'), 'export const sliceA = 1;\n');
-  stage(dMess);
-  const rMess = auditCommitDiff(dMess, { budgetBypassReason: '' });
-  t('必红样本 6 (C4)：同日无序号决策记录、_v2 平行草稿与 logic-a.mjs 机械字母切片 → 必红退 1', rMess.exitCode === 1 && rMess.fails.some((f) => f.includes('必须加序号前缀')) && rMess.fails.some((f) => f.includes('版本号后缀')) && rMess.fails.some((f) => f.includes('禁止机械按字母')));
-}
-
-function runScopeBypassAndHandrollCases(makeRepo, stage, t) {
-  const dUnclaimed = makeRepo('unclaimed', true);
-  mkdirSync(join(dUnclaimed, '_gh-docs'), { recursive: true });
-  writeFileSync(join(dUnclaimed, '_gh-docs/draft.md'), '# rogue\n');
-  mkdirSync(join(dUnclaimed, 'extra'), { recursive: true });
-  writeFileSync(join(dUnclaimed, 'extra/rogue.mjs'), 'export const z = 1;\n');
-  spawnSync('git', ['-C', dUnclaimed, 'add', 'extra/rogue.mjs']);
-  const rUnclaimed = auditCommitDiff(dUnclaimed, { budgetBypassReason: '' });
-  t('必红样本 7 (C5)：根级野目录 _gh-docs 与未被契约 scope 认领的新源码 → 必红退 1', rUnclaimed.exitCode === 1 && rUnclaimed.fails.some((f) => f.includes('野目录')) && rUnclaimed.fails.some((f) => f.includes('未被任何活跃契约')));
-
-  const qRes = quarantineUnclaimedFiles(dUnclaimed);
-  mkdirSync(join(dUnclaimed, '.donegate/scratch'), { recursive: true });
-  writeFileSync(join(dUnclaimed, '.donegate/scratch/probe.mjs'), 'console.log(1);\n');
-  const scRes = cleanScratchDir(dUnclaimed);
-  t('正样本 (隔离箱与草稿箱)：--quarantine 安全归入隔离箱附还原账本，scratch 自动清扫', qRes.moved.includes('_gh-docs/draft.md') && existsSync(join(dUnclaimed, '.donegate/quarantine/manifest.jsonl')) && scRes.cleaned === 1);
-
-  const dAbuse = makeRepo('abuse');
-  writeFileSync(join(dAbuse, 'src/app.mjs'), 'export function f() {\n  try { work(); } catch (e) {} // dg-allow: ok\n}\n');
-  stage(dAbuse);
-  t('必红样本 8 (逃生口防滥用)：写 dg-allow: ok 敷衍理由 → 必退 2（事故）', auditCommitDiff(dAbuse, { budgetBypassReason: '' }).exitCode === 2);
-
-  const dAllow = makeRepo('allow');
-  writeFileSync(join(dAllow, 'src/app.mjs'), 'export function f() {\n  try { cleanupTmp(); } catch (e) {} // dg-allow: 临时目录清理失败不影响主退出码\n}\n');
-  stage(dAllow);
-  t('正样本 (合规逃生口)：带具体理由放行退 0 且写入 hygiene-bypasses.jsonl 留痕', auditCommitDiff(dAllow, { budgetBypassReason: '' }).exitCode === 0 && existsSync(join(dAllow, '.donegate/hygiene-bypasses.jsonl')));
-
-  const dHandroll = makeRepo('handroll', true);
-  const c1Hr = JSON.parse(readFileSync(join(dHandroll, 'contracts/c1/contract.json'), 'utf8'));
-  c1Hr.scope.push('skill/adapters/');
-  writeFileSync(join(dHandroll, 'contracts/c1/contract.json'), JSON.stringify(c1Hr));
-  writeFileSync(join(dHandroll, 'thresholds.json'), JSON.stringify({ bannedPatterns: [{ id: 'use-shared-http', pattern: String.raw`\bfetch\s*\(`, pathRegex: '^src/', excludePathRegex: '^src/shared/', message: '请调用 src/shared/http.mjs 的 request()，禁止业务层裸调 fetch' }] }));
-  mkdirSync(join(dHandroll, 'src/shared'), { recursive: true });
-  mkdirSync(join(dHandroll, 'skill/adapters'), { recursive: true });
-  writeFileSync(join(dHandroll, 'src/shared/http.mjs'), 'export const request = (u) => fetch(u);\n');
-  writeFileSync(join(dHandroll, 'src/page.mjs'), 'export const load = () => fetch("/api/items");\n');
-  writeFileSync(join(dHandroll, 'skill/adapters/custom.mjs'), 'import { spawnSync } from "node:child_process";\nexport const a = spawnSync;\n');
-  stage(dHandroll);
-  const rHandroll = auditCommitDiff(dHandroll, { budgetBypassReason: '' });
-  t('必红样本 9 (C6)：适配器直引 child_process 或业务代码绕过公共库命中 bannedPatterns → 必红退 1',
-    rHandroll.exitCode === 1 && rHandroll.fails.some((f) => f.includes('具体适配器禁止直引')) && rHandroll.fails.some((f) => f.includes('use-shared-http') && f.includes('src/page.mjs')) && !rHandroll.fails.some((f) => f.includes('(src/shared/http.mjs)')), rHandroll.fails.join('；'));
-}
-
 function runRedSelfTest() {
-  const tmp = mkdtempSync(join(tmpdir(), 'dg-hygiene-red-'));
   let bad = 0;
   const t = (label, cond, detail = '') => {
     console.log('  ' + (cond ? '✓' : '✗') + ' ' + label + (!cond && detail ? ' → ' + detail : ''));
     if (!cond) bad++;
   };
-  const makeRepo = (name, withContract = false) => hyMakeTestRepo(tmp, name, withContract);
-  try {
-    runCoreHygieneRedCases(makeRepo, hyStageRepo, hyCommitRepo, t);
-    runScopeBypassAndHandrollCases(makeRepo, hyStageRepo, t);
-    runExtendedFourDimCases(makeRepo, hyStageRepo, hyCommitRepo, t);
-  } finally {
-    rmSync(tmp, { recursive: true, force: true });
-  }
-
+  const r = buildHygieneRedResults({ auditCommitDiff, cleanScratchDir, quarantineUnclaimedFiles, countEffectiveCodeLines });
+  t('好样本：有效代码行智能剥离 520 行注释（总 523 行但仅 2 有效行）→ 退 0 不误伤', r.good.ok, r.good.detail);
+  t('必红样本 1 (维度2)：单次提交超 450 行净增生产代码 → 必红退 1', r.big.ok);
+  t('必红样本 2 (维度3)：单次提交跨 7 个生产源码文件（>6 上限）→ 必红退 1', r.many.ok);
+  t('必红样本 3 (C2)：测试加 it.skip / 恒真断言 / 净删断言 → 必红退 1', r.skip.ok);
+  t('必红样本 4 (C3)：源码留 TODO 占位与空 catch {} 吞错 → 必红退 1', r.slop.ok);
+  t('必红样本 5 (C3b/C3c)：写 // ... existing code ... 省略删码与冲突标记残留 → 必红退 1', r.elide.ok);
+  t('必红样本 6 (C4)：同日无序号决策记录、_v2 平行草稿与 logic-a.mjs 机械字母切片 → 必红退 1', r.mess.ok);
+  t('必红样本 7 (C5)：根级野目录 _gh-docs 与未被契约 scope 认领的新源码 → 必红退 1', r.unclaimed.ok);
+  t('正样本 (隔离箱与草稿箱)：--quarantine 安全归入隔离箱附还原账本，scratch 自动清扫', r.quarantine.ok);
+  t('必红样本 8 (逃生口防滥用)：写 dg-allow: ok 敷衍理由 → 必退 2（事故）', r.abuse.ok);
+  t('正样本 (合规逃生口)：带具体理由放行退 0 且写入 hygiene-bypasses.jsonl 留痕', r.allow.ok);
+  t('必红样本 9 (C6)：适配器直引 child_process 或业务代码绕过公共库命中 bannedPatterns → 必红退 1', r.handroll.ok, r.handroll.detail);
+  t('正样本 (维度2 重定位拆分净增豁免)：+339/-333 拆分子模块（净增仅数行）→ 平滑放行退 0', r.split.ok, r.split.detail);
+  t('正样本 (维度1+2 测试代码豁免与 251–450 软预警放行)：320 行生产代码 + 520 行同批单测 → 退 0 且给出软提示', r.twoTier.ok, r.twoTier.detail);
+  t('必红样本 10 (维度2 900 原始硬顶守卫)：单笔 +923/-922 巨量重写被拦截 → 必红退 1', r.cap.ok, r.cap.detail);
+  t('正样本 (维度4 声明式模板与扁平 switch 低认知复杂度)：18 分支 switch 仅计 +1 认知复杂度且长模板折算零误报', r.decl.ok, r.decl.detail);
+  t('必红样本 11 (维度4 认知复杂度超 25 硬拦截)：仅 18 行但 6 层深嵌套金字塔函数（认知复杂度 >25）被精准拦截 → 必红退 1', r.cog.ok, r.cog.detail);
+  t('必红样本 12 (维度4 C4g 反压行钻空子拦截)：单行硬塞 4 条语句或单行 4 重三元天书均被当场拦截 → 必红退 1', r.golf.ok, r.golf.detail);
   console.log(bad === 0 ? '\nRESULT: PASS 四维结构化提交与认知复杂度门禁 14 组红绿样本全过' : `\nRESULT: FAIL ${bad} 项未过`);
   return bad === 0 ? 0 : 1;
-}
-
-function hyFindComplexipyBin(root) {
-  const isWin = process.platform === 'win32';
-  const venvBins = isWin
-    ? [
-        join(root, '.venv', 'Scripts', 'complexipy.exe'),
-        join(root, '.venv', 'Scripts', 'complexipy.cmd'),
-        join(root, 'venv', 'Scripts', 'complexipy.exe'),
-        join(root, 'venv', 'Scripts', 'complexipy.cmd')
-      ]
-    : [join(root, '.venv', 'bin', 'complexipy'), join(root, 'venv', 'bin', 'complexipy')];
-  const hit = venvBins.find((p) => existsSync(p));
-  if (hit) return hit;
-  const w = spawnSync(isWin ? 'where.exe' : 'which', ['complexipy'], { encoding: 'utf8', windowsHide: true });
-  if (w.status !== 0 || !(w.stdout || '').trim()) return null;
-  const lines = w.stdout.trim().split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
-  return (isWin && lines.find((l) => /\.(exe|cmd|bat|com)$/i.test(l))) || lines[0] || null;
-}
-
-function hySpawnComplexipy(binCmd, args, cwd) {
-  if (process.platform === 'win32' && /\.(cmd|bat)$/i.test(binCmd)) {
-    const q = (s) => (/[\s"&|<>^()=;,^%]/.test(s) ? `"${String(s).replace(/"/g, '""')}"` : String(s));
-    const inner = [q(binCmd), ...args.map(q)].join(' ');
-    return spawnSync(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', `"${inner}"`], {
-      cwd, encoding: 'utf8', timeout: 60000, windowsHide: true, windowsVerbatimArguments: true
-    });
-  }
-  return spawnSync(binCmd, args, { cwd, encoding: 'utf8', timeout: 60000, windowsHide: true });
-}
-
-function hyTryRunPythonComplexipyAudit(root, budgets) {
-  const binCmd = hyFindComplexipyBin(root);
-  if (!binCmd) return { ran: false, offenders: [], parseError: null };
-  const tmpOut = mkdtempSync(join(tmpdir(), 'dg-cxpy-'));
-  try {
-    const r = hySpawnComplexipy(binCmd, [root, '--max-complexity-allowed', String(budgets.maxCognitiveComplexity), '--output-format', 'json'], tmpOut);
-    if (r.error || (r.status !== 0 && r.status !== 1)) return { ran: false, offenders: [], parseError: r.error?.message || r.stderr || null };
-    let rawJsonText = (r.stdout || '').trim();
-    if (!rawJsonText.startsWith('[') && !rawJsonText.startsWith('{')) {
-      const jsonFile = readdirSync(tmpOut).find((n) => n.endsWith('.json'));
-      if (jsonFile) rawJsonText = readFileSync(join(tmpOut, jsonFile), 'utf8').trim();
-    }
-    let parsed = null;
-    try { parsed = JSON.parse(rawJsonText || '[]'); } catch (err) {
-      return { ran: false, offenders: [], parseError: `complexipy JSON 解析失败：${err.message}` };
-    }
-    const rawList = Array.isArray(parsed) ? parsed : (Array.isArray(parsed?.functions) ? parsed.functions : []);
-    const offenders = rawList.filter((fn) => Number(fn?.complexity ?? fn?.cognitive_complexity ?? 0) > budgets.maxCognitiveComplexity);
-    return { ran: true, exitCode: r.status === 1 || offenders.length > 0 ? 1 : 0, offenders, parseError: null };
-  } finally {
-    rmSync(tmpOut, { recursive: true, force: true });
-  }
-}
-
-function hyEmitPythonOnlyAuditCli(stats, pyRes, budgets, asJson) {
-  if (asJson) {
-    console.log(JSON.stringify({
-      status: pyRes.ran ? (pyRes.exitCode === 0 ? 'PASS_PYTHON_COMPLEXIPY' : 'FAIL_PYTHON_COMPLEXIPY') : 'SKIPPED_PYTHON_UNSCANNED',
-      budgets: { warnCog: budgets.warnCognitiveComplexity, maxCog: budgets.maxCognitiveComplexity },
-      scannedJsFiles: 0, detectedPyFiles: stats.detectedPyFiles, pyOffenders: pyRes.offenders, hardViolationFiles: pyRes.offenders.length, items: []
-    }, null, 2));
-    return pyRes.ran ? pyRes.exitCode : 3;
-  }
-  if (!pyRes.ran) {
-    console.log(`RESULT: SKIPPED 未扫描到 JS/TS 文件（scanned=0），但检测到 ${stats.detectedPyFiles} 个 .py 文件且本机/项目 .venv 未装 complexipy——拒绝假 PASS（请安装 uv tool install complexipy 或通过 Python 治理流审计）`);
-    return 3;
-  }
-  console.log(pyRes.exitCode === 0
-    ? `RESULT: PASS 已通过 complexipy 审计 ${stats.detectedPyFiles} 个 Python 文件，全部函数认知复杂度 ≤${budgets.maxCognitiveComplexity}`
-    : `RESULT: FAIL complexipy 检出 ${pyRes.offenders.length} 个 Python 函数认知复杂度超过硬顶 ${budgets.maxCognitiveComplexity}`);
-  return pyRes.exitCode;
-}
-
-function hyPrintAuditReportLines(report, pyRes, verbose) {
-  for (const r of report) {
-    if (r.isMechanicalShard) console.log(`  ✗ [C4机械切片] ${r.file} → 禁止按字母/序号切碎代码文件`);
-    for (const f of r.overMaxFns) console.log(`  ✗ [超硬顶] ${r.file} · ${f.name} (L${f.startLine}-L${f.endLine}) 认知复杂度=${f.cognitiveComplexity} (嵌套=${f.maxNesting})`);
-    for (const g of r.golfingIssues) console.log(`  ✗ [C4g压行] ${r.file}:L${g.line} (${g.kind} count=${g.count}) → ${g.preview}`);
-    if (verbose) {
-      for (const f of r.warnFns) console.log(`  ⚠ [软预警] ${r.file} · ${f.name} (L${f.startLine}-L${f.endLine}) 认知复杂度=${f.cognitiveComplexity}`);
-    }
-  }
-  for (const pf of pyRes.offenders) {
-    console.log(`  ✗ [Python超硬顶] ${pf.path || pf.file || ''} · ${pf.function_name || pf.name || ''} 认知复杂度=${pf.complexity ?? pf.cognitive_complexity}`);
-  }
-}
-
-function runRepoFourDimAuditCli(root, argv) {
-  const budgets = loadHygieneBudgets(root);
-  const stats = auditRepository4DWithStats(root, budgets);
-  const report = stats.items;
-  const hardFiles = report.filter((r) => r.overMaxFns.length > 0 || r.golfingIssues.length > 0 || r.isMechanicalShard);
-  const pyRes = stats.detectedPyFiles > 0 ? hyTryRunPythonComplexipyAudit(root, budgets) : { ran: false, offenders: [], parseError: null };
-  const asJson = argv.includes('--json');
-
-  if (stats.scannedJsFiles === 0 && stats.detectedPyFiles > 0) {
-    return hyEmitPythonOnlyAuditCli(stats, pyRes, budgets, asJson);
-  }
-
-  const pyUnscannedMixed = stats.detectedPyFiles > 0 && !pyRes.ran;
-  const totalHardViolations = hardFiles.length + pyRes.offenders.length;
-  const finalExit = totalHardViolations > 0 ? 1 : (pyUnscannedMixed ? 3 : 0);
-  if (asJson) {
-    const status = stats.scannedJsFiles === 0
-      ? 'SKIPPED_NO_FILES'
-      : (totalHardViolations > 0 ? 'FAIL' : (pyUnscannedMixed ? 'PARTIAL_PYTHON_UNSCANNED' : 'PASS'));
-    console.log(JSON.stringify({
-      status, budgets: { warnCog: budgets.warnCognitiveComplexity, maxCog: budgets.maxCognitiveComplexity },
-      scannedJsFiles: stats.scannedJsFiles, detectedPyFiles: stats.detectedPyFiles,
-      pyAuditRan: pyRes.ran, pyOffenders: pyRes.offenders, hardViolationFiles: totalHardViolations, items: report
-    }, null, 2));
-    return finalExit;
-  }
-  console.log(`=== DoneGate 四维标准全仓扫描（已扫 JS/TS ${stats.scannedJsFiles} 个文件${stats.detectedPyFiles > 0 ? `，检出 Python ${stats.detectedPyFiles} 个文件` : ''}，认知复杂度预警 >${budgets.warnCognitiveComplexity} / 硬顶 >${budgets.maxCognitiveComplexity} + 反压行 C4g） ===`);
-  hyPrintAuditReportLines(report, pyRes, argv.includes('--verbose'));
-  if (stats.scannedJsFiles === 0) { console.log('RESULT: SKIPPED 仓库内未检出可扫描源码文件（0 files scanned）'); return 0; }
-  if (pyUnscannedMixed && totalHardViolations === 0) {
-    console.log(`RESULT: SKIPPED JS/TS 通过但仓库还含 ${stats.detectedPyFiles} 个 .py 文件未装 complexipy——拒绝混合仓假 PASS`);
-    return 3;
-  }
-  console.log(totalHardViolations === 0
-    ? `RESULT: PASS 全仓源码 100% 符合四维认知复杂度（≤${budgets.maxCognitiveComplexity}）与反压行标准（软预警文件 ${report.length} 个）`
-    : `RESULT: FAIL 共 ${totalHardViolations} 项存在超硬顶高复杂度函数或压行违规`);
-  return finalExit;
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
@@ -817,7 +512,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   if (argv.includes('--red-self-test')) process.exit(runRedSelfTest());
   const rIdx = argv.indexOf('--root'), root = resolve(rIdx >= 0 && argv[rIdx + 1] ? argv[rIdx + 1] : process.cwd());
   if (!existsSync(root)) { console.error('目录不存在：' + root); process.exit(3); }
-  if (argv.includes('--audit-repo')) process.exit(runRepoFourDimAuditCli(root, argv));
+  if (argv.includes('--audit-repo')) process.exit(runRepoFourDimAuditCli(root, argv, auditRepository4DWithStats));
   if (argv.includes('--quarantine')) {
     const q = quarantineUnclaimedFiles(root);
     console.log(q.moved.length === 0 ? '工作区没有需要隔离的未认领野文件。' : `已将 ${q.moved.length} 个未认领文件安全移入 ${q.batchDir}：\n  - ` + q.moved.join('\n  - '));

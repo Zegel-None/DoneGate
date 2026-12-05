@@ -141,7 +141,7 @@ export const antigravityHarnessAdapter = validateHarnessAdapter({
   install(ctx = {}) {
     const donegateRoot = resolve(ctx.donegateRoot);
     const dir = resolveAntigravityDoneGateDir(ctx);
-    const withHooks = ctx.noHooks ? false : true;
+    const withHooks = !ctx.noHooks;
     const fullMcp = Boolean(ctx.fullMcp);
     const version = readDoneGateVersion(donegateRoot);
 

@@ -1,14 +1,14 @@
 // ACH 语义变异验证（teeth --tier ACH）与 JiT Diff 捕获测试 + RubFake 假阳性过滤（donegate catch，<= 350 行）
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { isAbsolute, relative, resolve } from 'node:path';
+import { resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { readJsonStrict } from '../../skill/io.mjs';
 import { sha256 } from '../../skill/hash.mjs';
 import { buildSanitizedEnv, checkCommandBans } from './isolation.mjs';
 import { execRunPreFlightPlug } from './cmd-execute.mjs';
 import {
-  EPHEMERAL_CATCH_REL_DIR, buildCatchFocusHint, findStagedEphemeralCatchFile,
-  probeTargetFunctionVacuity, resolveWorkflowAchTarget, stageEphemeralCatchTest
+  EPHEMERAL_CATCH_REL_DIR, buildCatchFocusHint, evalMutantOutcome, findStagedEphemeralCatchFile,
+  isFileInContractScope, probeTargetFunctionVacuity, resolveWorkflowAchTarget, stageEphemeralCatchTest
 } from './teeth-ach/vacuity-and-focus.mjs';
 export { EPHEMERAL_CATCH_REL_DIR, buildCatchFocusHint, probeTargetFunctionVacuity, stageEphemeralCatchTest };
 
@@ -37,33 +37,13 @@ function tachLoadMutantList(projectRoot, rawMutants) {
   return { ok: false, exitCode: 3, reason: 'ACH 语义变异模式需要提供 --mutants <mutants.json>' };
 }
 
-function tachIsInScope(projectRoot, contract, targetFile) {
-  const rawRel = relative(projectRoot, targetFile);
-  const normRel = rawRel.replace(/\\/g, '/');
-  if (!normRel || isAbsolute(rawRel) || normRel.startsWith('..') || /^[A-Za-z]:/.test(normRel)) return false;
-  const scopes = Array.isArray(contract?.scope) ? contract.scope.map((s) => tachNormalizeRel(s)).filter(Boolean) : [];
-  if (scopes.length === 0) return true;
-  return scopes.some((s) => (s.endsWith('/') ? normRel.startsWith(s) : (normRel === s || normRel.startsWith(s + '/'))));
-}
-
-function tachEvalMutantRun(r, ob) {
-  if (r.signal === 'SIGTERM' || r.error?.code === 'ETIMEDOUT') return 'timeout';
-  if (r.error || typeof r.status !== 'number') return 'runtime-error';
-  if (r.status !== ob.expect?.exitCode) return 'killed';
-  if (ob.expect?.stdoutMatches !== undefined) {
-    const outTrim = String(r.stdout || '').replace(/[\r\n\s]+$/, '');
-    if (outTrim !== ob.expect.stdoutMatches) return 'killed';
-  }
-  return 'survived';
-}
-
 function tachRunSingleMutant(projectRoot, contract, ob, m, idx, sanitizedEnv) {
   const id = String(m?.id || `ach-m${idx + 1}`);
   if (!m || !m.file || m.from === undefined || m.to === undefined || m.from === m.to) {
     return { id, status: 'invalid', reason: '变异条目缺少合法的 file/from/to 且 from!=to' };
   }
   const targetFile = resolve(projectRoot, m.file);
-  if (!tachIsInScope(projectRoot, contract, targetFile)) {
+  if (!isFileInContractScope(projectRoot, contract, targetFile)) {
     return { id, status: 'invalid', reason: `变异目标文件越出契约 scope 或项目根目录：${m.file}` };
   }
   if (!existsSync(targetFile)) return { id, status: 'invalid', reason: `目标文件不存在：${m.file}` };
@@ -76,7 +56,7 @@ function tachRunSingleMutant(projectRoot, contract, ob, m, idx, sanitizedEnv) {
   try {
     writeFileSync(targetFile, origText.replace(m.from, () => String(m.to)), 'utf8');
     const r = spawnSync(ob.command, { cwd: projectRoot, shell: true, env: sanitizedEnv, encoding: 'utf8', timeout: (ob.timeoutSec || 600) * 1000 });
-    outcome = tachEvalMutantRun(r, ob);
+    outcome = evalMutantOutcome(r, ob);
   } finally {
     writeFileSync(targetFile, origBuf);
   }
@@ -108,7 +88,7 @@ export function runAchSemanticMutants(projectRoot, contract, ob, opts = {}) {
   }
 
   const rAfter = spawnSync(ob.command, { cwd: projectRoot, shell: true, env: sanitizedEnv, encoding: 'utf8', timeout: (ob.timeoutSec || 600) * 1000 });
-  if (tachEvalMutantRun(rAfter, ob) !== 'survived') {
+  if (evalMutantOutcome(rAfter, ob) !== 'survived') {
     return { exitCode: 1, result: 'unstable', stderr: '全部语义变异体还原后判据未跑绿，属不稳定', results };
   }
 

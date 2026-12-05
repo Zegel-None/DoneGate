@@ -1,42 +1,29 @@
 // 完结门工作流确定性运行引擎与挂机持久状态机（真实适配器接线 + 缺依赖禁跑 + Worktree 沙箱 + 指纹免跑缓存 + 三重熔断）
-import { spawnSync } from 'node:child_process';
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { buildMicroVerdictCard } from './quote-protocol.mjs';
-import { normalizeLf, normalizeSlashes, normalizeWinDriveKey } from '../deps/index.mjs';
-import { buildWorkflowDepEnv, inspectWorkflowDeps } from '../deps/index.mjs';
+import { buildWorkflowDepEnv, inspectWorkflowDeps, lookupFingerprintCache, recordFingerprintCache } from '../deps/index.mjs';
 import {
   AUTOPILOT_BREAKER_CODES, AUTOPILOT_DEFAULT_MAX_ENV_FAULTS, AUTOPILOT_DEFAULT_MAX_SELF_HEAL_ROUNDS, AUTOPILOT_STATES,
   createInitialCheckpoint, isHumanGateNode, loadAutopilotCheckpoint, saveAutopilotCheckpoint, tripAutopilotBreaker
 } from './autopilot-state.mjs';
-import { cleanGitEnv, finalizeAutopilotWorktree, prepareAutopilotWorktree } from './autopilot-worktree.mjs';
-import { lookupFingerprintCache, recordFingerprintCache } from '../deps/index.mjs';
+import { finalizeAutopilotWorktree } from './autopilot-worktree.mjs';
 import { buildBrickNodeExecSpec, executeBrickGateNode } from './brick-exec.mjs';
 import { buildDownstreamPortEnv, collectNodeOutputPortPayload } from '../../shared/brick-plugin-spec.mjs';
 import { hagSanitizeSubagentEnv } from '../../shared/subagent-env.mjs';
 import { crLoadAutopilotLimits } from './campaign-routing.mjs';
 import { tlRecordRuleOutcomes } from './trust-ladder.mjs';
+import { getRunEventHub, wfrCreateRunLogger } from './workflow-runner/run-event-hub.mjs';
+import {
+  checkWriteScopeMandate, collectGitDiffStats, wfrCheckCleanGitPrecondition, wfrSetupWorktreeSandbox
+} from './workflow-runner/git-scope-guard.mjs';
 
-const HUB_MAP = new Map();
+export { checkWriteScopeMandate, collectGitDiffStats, getRunEventHub };
 
 function wfrResolveEffectiveMaxLoops(linkMaxLoops, capLimit, allowExceed) {
   const n = Number(linkMaxLoops);
   if (!Number.isFinite(n) || n <= 0) return capLimit;
   return allowExceed ? Math.floor(n) : Math.min(Math.floor(n), capLimit);
-}
-
-function wfrResolveGateTelemetryState(record) {
-  if (record.cacheHit) return 'cached';
-  if (record.exitCode === 0) return 'pass';
-  if (record.exitCode === 1) return 'fail';
-  return 'fault';
-}
-
-function wfrUpsertDockItem(dockItems, item) {
-  const idx = dockItems.findIndex((x) => x.id === item.id);
-  if (idx >= 0) dockItems[idx] = item;
-  else dockItems.unshift(item);
-  if (dockItems.length > 16) dockItems.pop();
 }
 
 function wfrSummarizeHumanReason(node, exitCode, rawDiag) {
@@ -48,69 +35,6 @@ function wfrSummarizeHumanReason(node, exitCode, rawDiag) {
   return exitCode >= 2
     ? `运行环境或工具异常 (exit ${exitCode})，请点「检查记录」查看详情`
     : `检出代码或规则未达标项 (exit 1)，可交由主对话定位修复`;
-}
-
-function wfrApplyHubRecord(hubState, record) {
-  const { recentEvents, activeCards, nodeTelemetry, dockItems } = hubState;
-  recentEvents.push(record);
-  if (recentEvents.length > 200) recentEvents.shift();
-  if (record.type === 'micro_card_ready' && record.card?.targetUri) {
-    activeCards.set(record.card.targetUri, record.card);
-  }
-  if (record.type === 'node_enter' && record.nodeId) {
-    nodeTelemetry.set(record.nodeId, { nodeId: record.nodeId, state: 'running', updatedAt: record.ts });
-  }
-  if (record.type === 'gate_settled' && record.nodeId) {
-    nodeTelemetry.set(record.nodeId, {
-      nodeId: record.nodeId,
-      state: wfrResolveGateTelemetryState(record),
-      exitCode: record.exitCode,
-      durationMs: record.durationMs || 0,
-      cacheHit: Boolean(record.cacheHit),
-      diagSummary: record.diagSummary || '',
-      humanReason: record.humanReason || '',
-      updatedAt: record.ts
-    });
-  }
-  if (record.type === 'dock_item' && record.item) {
-    wfrUpsertDockItem(dockItems, record.item);
-  }
-}
-
-function wfrCreateHubInstance() {
-  const listeners = new Set();
-  const recentEvents = [];
-  const activeCards = new Map();
-  const nodeTelemetry = new Map();
-  const dockItems = [];
-  const hubState = { listeners, recentEvents, activeCards, nodeTelemetry, dockItems };
-  return {
-    listeners,
-    recentEvents,
-    activeCards,
-    nodeTelemetry,
-    dockItems,
-    emit(evt) {
-      const record = { seq: recentEvents.length + 1, ts: Date.now(), ...evt };
-      wfrApplyHubRecord(hubState, record);
-      for (const fn of listeners) {
-        try {
-          fn(record);
-        } catch (err) {
-          void err;
-        }
-      }
-      return record;
-    }
-  };
-}
-
-export function getRunEventHub(projectRoot) {
-  const key = normalizeWinDriveKey(resolve(projectRoot));
-  if (!HUB_MAP.has(key)) {
-    HUB_MAP.set(key, wfrCreateHubInstance());
-  }
-  return HUB_MAP.get(key);
 }
 
 export function preflightWorkflowPack(pack, opts = {}) {
@@ -142,59 +66,6 @@ export function preflightWorkflowPack(pack, opts = {}) {
     }
   }
   return { ok: true, exitCode: 0 };
-}
-
-function wfrIsInternalRuntimePath(normPath) {
-  return normPath.startsWith('.donegate/') || normPath.startsWith('workflows/.deps/');
-}
-
-function wfrAccumulateNumstatStdout(stdout, files) {
-  let added = 0;
-  let removed = 0;
-  for (const line of normalizeLf(stdout).split('\n').filter(Boolean)) {
-    const [a, d, f] = line.split('\t');
-    if (!f) continue;
-    const norm = normalizeSlashes(f.trim());
-    if (wfrIsInternalRuntimePath(norm)) continue;
-    files.add(norm);
-    if (/^\d+$/.test(a)) added += Number(a);
-    if (/^\d+$/.test(d)) removed += Number(d);
-  }
-  return { added, removed };
-}
-
-function wfrCollectUntrackedFiles(stdout, files) {
-  for (const u of normalizeLf(stdout).split('\n').map((s) => s.trim()).filter(Boolean)) {
-    const norm = normalizeSlashes(u);
-    if (!wfrIsInternalRuntimePath(norm)) files.add(norm);
-  }
-}
-
-export function collectGitDiffStats(cwd) {
-  const gitOpts = { encoding: 'utf8', env: cleanGitEnv(), windowsHide: true };
-  const r = spawnSync('git', ['-C', cwd, '-c', 'core.quotepath=false', 'diff', '--numstat', 'HEAD'], gitOpts);
-  const rFallback = r.status === 0 ? r : spawnSync('git', ['-C', cwd, '-c', 'core.quotepath=false', 'diff', '--numstat'], gitOpts);
-  const files = new Set();
-  const counts = rFallback.status === 0
-    ? wfrAccumulateNumstatStdout(rFallback.stdout, files)
-    : { added: 0, removed: 0 };
-  const untracked = spawnSync('git', ['-C', cwd, '-c', 'core.quotepath=false', 'ls-files', '--others', '--exclude-standard'], gitOpts);
-  if (untracked.status === 0) {
-    wfrCollectUntrackedFiles(untracked.stdout, files);
-  }
-  return { files: [...files], added: counts.added, removed: counts.removed };
-}
-
-export function checkWriteScopeMandate(files, allowedScopes, platform = process.platform) {
-  if (!Array.isArray(allowedScopes) || allowedScopes.length === 0) return { ok: true, violated: [] };
-  const fold = (s) => (platform === 'win32' ? s.toLowerCase() : s);
-  const cleanScopes = allowedScopes.map((s) => fold(normalizeSlashes(s).replace(/^\.\//, '')));
-  if (cleanScopes.includes('') || cleanScopes.includes('./')) return { ok: true, violated: [] };
-  const violated = files.filter((rawFile) => {
-    const f = fold(normalizeSlashes(rawFile).replace(/^\.\//, ''));
-    return !cleanScopes.some((s) => (s.endsWith('/') ? f.startsWith(s) : (f === s || f.startsWith(s + '/'))));
-  });
-  return { ok: violated.length === 0, violated };
 }
 
 function wfrRehydrateFailedGateMap(existingCp) {
@@ -232,30 +103,6 @@ function wfrResumeExistingCheckpoint(root, existingCp) {
   delete cleaned.briefMarkdown;
   delete cleaned.checkpointFile;
   return saveAutopilotCheckpoint(root, cleaned);
-}
-
-function wfrCheckCleanGitPrecondition(root, cp, runId, logEvent) {
-  const st = spawnSync('git', ['-C', root, 'status', '--porcelain'], { encoding: 'utf8', env: cleanGitEnv(), windowsHide: true });
-  if (st.status === 0 && st.stdout.trim() === '') return null;
-  tripAutopilotBreaker(root, cp, {
-    code: AUTOPILOT_BREAKER_CODES.DIRTY_WORKTREE_FAULT,
-    nodeId: cp.cursorNodeId,
-    reason: '挂机前检测到脏工作区或未提交文件，已触发安全隔离熔断'
-  });
-  logEvent({ type: 'dock_item', item: { id: runId, kind: 'blocked', tone: 'bad', title: cp.morningSummaryLine } });
-  return { ok: false, exitCode: 3, code: AUTOPILOT_BREAKER_CODES.DIRTY_WORKTREE_FAULT, state: cp.state, reason: cp.breaker.reason, runId, checkpoint: cp };
-}
-
-function wfrSetupWorktreeSandbox(root, runId, ticket, existingCp, cp, hooks) {
-  const wantSandbox = hooks.useWorktreeSandbox === true || Boolean(existingCp?.sandboxWorktree?.active);
-  const wtInfo = wantSandbox ? prepareAutopilotWorktree(root, runId) : { ok: false };
-  const fallbackCwd = ticket?.worktreePath ? resolve(root, ticket.worktreePath) : root;
-  const workCwd = wtInfo.ok ? wtInfo.worktreePath : fallbackCwd;
-  if (wtInfo.ok) {
-    cp.sandboxWorktree = { active: true, status: 'running', worktreePath: wtInfo.relWorktreePath, branchName: wtInfo.branchName };
-    saveAutopilotCheckpoint(root, cp);
-  }
-  return { wtInfo, workCwd };
 }
 
 function wfrBuildDagIndex(pack, cp) {
@@ -468,14 +315,6 @@ function wfrRecordCompletedStep(ctx, current, step) {
   ctx.current = wfrAdvanceDagCursor(current.id, ctx.links, ctx.nodesById, ctx.pendingQueue, ctx.queuedIds, ctx.logEvent);
   ctx.cp.cursorNodeId = ctx.current ? ctx.current.id : null;
   saveAutopilotCheckpoint(ctx.root, ctx.cp);
-}
-
-function wfrCreateRunLogger(hub, runId, journalPath) {
-  return (payload) => {
-    const rec = hub.emit({ runId, ...payload });
-    appendFileSync(journalPath, JSON.stringify(rec) + '\n', 'utf8');
-    return rec;
-  };
 }
 
 function wfrHandlePreflightFailure(runId, pack, pre, logEvent) {

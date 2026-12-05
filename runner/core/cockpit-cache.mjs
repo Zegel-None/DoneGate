@@ -2,15 +2,16 @@
 import { closeSync, existsSync, openSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { walk } from '../../skill/fs-walk.mjs';
+import { TOOL_ARTIFACT_SKIP, walk } from '../../skill/fs-walk.mjs';
 import { sha256 } from '../../skill/hash.mjs';
 import { readJsonStrict } from '../../skill/io.mjs';
 
 export const CK_CACHE_SCHEMA = 'cockpit-idx-v9';
 export const CK_SCAN_DIRS = ['runner', 'skill', 'workflows', 'bricks', 'tools', 'contracts', 'decisions'];
 export const CK_SKIP_DIRS = [
-  'node_modules', '.git', '.donegate', '.cockpit', '.dsh', '.deps', '.venv', 'venv',
-  '__pycache__', '.pytest_cache', '.mypy_cache', 'target', 'build', 'dist', '_dist', '.next', 'vendor', 'coverage', 'reports'
+  'node_modules', '.git', '.donegate', '.cockpit', '.deps', '.venv', 'venv',
+  '__pycache__', '.pytest_cache', '.mypy_cache', 'target', 'build', 'dist', '_dist', '.next', 'vendor', 'coverage', 'reports',
+  ...TOOL_ARTIFACT_SKIP
 ];
 const CK_SKIP_SET = new Set(CK_SKIP_DIRS);
 const CK_ROOT_FILE_RE = /\.(?:mjs|cjs|js|ts|tsx|jsx|py|go|rs|java|toml|json|jsonl|cmd|sh|yml|yaml)$/i;

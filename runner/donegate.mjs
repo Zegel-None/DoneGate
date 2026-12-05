@@ -18,6 +18,7 @@ import {
   cmdTeeth, cmdVerifyApply, cmdVerifyAutoJudge, cmdVerifyPack
 } from './core/index.mjs';
 import { cmdBrief, cmdZoom } from './cockpit/cockpit-commands.mjs';
+import { parseCliArgs as parseSharedCliArgs } from './cockpit/cli-args.mjs';
 import { cmdLocate } from './cockpit/cockpit-locate.mjs';
 import { startCockpitMcp } from './cockpit/cockpit-mcp.mjs';
 import { buildDoneGateGovernanceArgv, buildDoneGateGovernanceMcpTools } from './cockpit/adapters/donegate-mcp-tools.mjs';
@@ -72,46 +73,16 @@ const HELP_TEXT = [
   '· seal [--verify-only] [--json]                 隔离运行态缓存并真跑全仓自检，通过后签发 attestations/manifest.json 物料指纹'
 ].join('\n');
 
-function dgConsumeLongFlag(flags, argv, idx) {
-  const k = argv[idx].slice(2);
-  const nextTok = argv[idx + 1];
-  if ((k === 'old' || k === 'new') && nextTok !== undefined) {
-    flags[k] = nextTok;
-    return idx + 1;
-  }
-  const isValuedPreflightNode = k === 'node' && argv[0] === 'preflight' && nextTok !== undefined && !nextTok.startsWith('--');
-  if (BOOLEAN_FLAGS.has(k) && !isValuedPreflightNode) {
-    flags[k] = true;
-    return idx;
-  }
-  if (nextTok === undefined || nextTok.startsWith('--')) {
-    flags[k] = true;
-    return idx;
-  }
-  const isListFlag = k === 'focus' || k === 'lexical';
-  flags[k] = (isListFlag && flags[k]) ? `${flags[k]},${nextTok}` : nextTok;
-  return idx + 1;
-}
-
-function parseCliArgs(argv) {
-  const flags = {};
-  const pos = [];
-  for (let i = 0; i < argv.length; i++) {
-    const a = argv[i];
-    if (a === '--') {
-      pos.push(...argv.slice(i + 1));
-      break;
-    }
-    if (a === '-h') {
-      flags.help = true;
-    } else if (a.startsWith('--')) {
-      i = dgConsumeLongFlag(flags, argv, i);
-    } else {
-      pos.push(a);
-    }
-  }
-  return { flags, pos };
-}
+const RAW_VALUE_FLAGS = new Set(['old', 'new']);
+const LIST_FLAGS = new Set(['focus', 'lexical']);
+const strFlag = (flags, key) => (typeof flags[key] === 'string' ? flags[key] : undefined);
+const dgIsValuedPreflightNode = (k, argv, _idx, nextTok) => k === 'node' && argv[0] === 'preflight' && nextTok !== undefined && !nextTok.startsWith('--');
+const parseCliArgs = (argv) => parseSharedCliArgs(argv, {
+  booleanFlags: BOOLEAN_FLAGS,
+  rawValueFlags: RAW_VALUE_FLAGS,
+  listFlags: LIST_FLAGS,
+  isValuedFlag: dgIsValuedPreflightNode
+});
 
 function dgCmdContract(root, sub, pos, flags) {
   if (sub === 'new') {
@@ -130,7 +101,7 @@ function dgCmdContract(root, sub, pos, flags) {
     return cmdContractFreeze(root, {
       id: pos[2], by: flags.by, signoff: Boolean(flags.signoff),
       attest: flags.attest, openedAt: flags['opened-at'],
-      forceBatch: Boolean(flags['force-batch']), legacy: Boolean(flags['legacy'])
+      forceBatch: Boolean(flags['force-batch']), legacy: Boolean(flags.legacy)
     });
   }
   return null;
@@ -204,51 +175,38 @@ function dgCmdSliceOrGraph(cmd, root, pos, flags) {
   return dgCmdSubagentTools(cmd, root, pos, flags);
 }
 
+function dgBuildCheckNodeOpts(pos, flags) {
+  return {
+    id: pos[1], criterion: flags.criterion, base: strFlag(flags, 'base'),
+    allowDirty: Boolean(flags['allow-dirty']), allowStubChange: Boolean(flags['allow-stub-change']),
+    allowCrossScope: Boolean(flags['allow-cross-scope']), skipScopeCheck: Boolean(flags['skip-scope-check']),
+    contextWindow: flags['context-window'], utilization: flags.utilization, receipt: Boolean(flags.receipt),
+    heldOutDir: strFlag(flags, 'heldout-dir'), confession: strFlag(flags, 'confession'), json: Boolean(flags.json)
+  };
+}
+
+function dgBuildCheckOpts(pos, flags) {
+  return {
+    id: pos[1], criterion: flags.criterion, base: strFlag(flags, 'base'), heldOutDir: strFlag(flags, 'heldout-dir'),
+    compact: Boolean(flags.compact), fastSample: Boolean(flags['fast-sample']),
+    allowDirty: Boolean(flags['allow-dirty']), humanPass: Boolean(flags['human-pass']),
+    humanEvidence: strFlag(flags, 'human-evidence'), explore: Boolean(flags.explore), skipGates: Boolean(flags['skip-gates'])
+  };
+}
+
+function dgBuildCatchOpts(pos, flags) {
+  return {
+    id: pos[1], testFile: flags.test || pos[1], command: flags.command,
+    base: strFlag(flags, 'base'), head: strFlag(flags, 'head'),
+    behavior: flags.behavior, focusHint: Boolean(flags['focus-hint']), json: Boolean(flags.json)
+  };
+}
+
 function dgCmdCheckOrTeeth(cmd, root, pos, flags) {
-  if (cmd === 'check-node' || (cmd === 'check' && flags.node)) {
-    return cmdCheckNode(root, {
-      id: pos[1],
-      criterion: flags.criterion,
-      base: typeof flags.base === 'string' ? flags.base : undefined,
-      allowDirty: Boolean(flags['allow-dirty']),
-      allowStubChange: Boolean(flags['allow-stub-change']),
-      allowCrossScope: Boolean(flags['allow-cross-scope']),
-      skipScopeCheck: Boolean(flags['skip-scope-check']),
-      contextWindow: flags['context-window'],
-      utilization: flags.utilization,
-      receipt: Boolean(flags.receipt),
-      heldOutDir: typeof flags['heldout-dir'] === 'string' ? flags['heldout-dir'] : undefined,
-      confession: typeof flags.confession === 'string' ? flags.confession : undefined,
-      json: Boolean(flags.json)
-    });
-  }
-  if (cmd === 'check') {
-    return cmdCheck(root, {
-      id: pos[1], criterion: flags.criterion,
-      base: typeof flags.base === 'string' ? flags.base : undefined,
-      heldOutDir: typeof flags['heldout-dir'] === 'string' ? flags['heldout-dir'] : undefined,
-      compact: Boolean(flags.compact), fastSample: Boolean(flags['fast-sample']),
-      allowDirty: Boolean(flags['allow-dirty']), humanPass: Boolean(flags['human-pass']),
-      humanEvidence: typeof flags['human-evidence'] === 'string' ? flags['human-evidence'] : undefined,
-      explore: Boolean(flags.explore),
-      skipGates: Boolean(flags['skip-gates'])
-    });
-  }
-  if (cmd === 'teeth') {
-    return cmdTeeth(root, { id: pos[1], criterionId: pos[2], tier: flags.tier || 'A', claim: flags.claim, mutants: flags.mutants });
-  }
-  if (cmd === 'catch') {
-    return cmdCatch(root, {
-      id: pos[1],
-      testFile: flags.test || pos[1],
-      command: flags.command,
-      base: typeof flags.base === 'string' ? flags.base : undefined,
-      head: typeof flags.head === 'string' ? flags.head : undefined,
-      behavior: flags.behavior,
-      focusHint: Boolean(flags['focus-hint']),
-      json: Boolean(flags.json)
-    });
-  }
+  if (cmd === 'check-node' || (cmd === 'check' && flags.node)) return cmdCheckNode(root, dgBuildCheckNodeOpts(pos, flags));
+  if (cmd === 'check') return cmdCheck(root, dgBuildCheckOpts(pos, flags));
+  if (cmd === 'teeth') return cmdTeeth(root, { id: pos[1], criterionId: pos[2], tier: flags.tier || 'A', claim: flags.claim, mutants: flags.mutants });
+  if (cmd === 'catch') return cmdCatch(root, dgBuildCatchOpts(pos, flags));
   return null;
 }
 
@@ -306,34 +264,35 @@ function dgCmdFlow(cmd, argv, root) {
   };
 }
 
+function dgCmdHarness(root, pos, flags) {
+  return cmdHarness(root, {
+    sub: pos[1] || 'list', targetId: pos[2] || '', dir: flags.dir, configRoot: flags['config-root'],
+    noHooks: Boolean(flags['no-hooks']), fullMcp: Boolean(flags['full-mcp']), json: Boolean(flags.json)
+  });
+}
+
+function dgCmdTopLevel(cmd, argv, root, defaultRoot, pos, flags) {
+  if (cmd === 'mcp') return { exitCode: 3, stderr: 'mcp 为常驻 stdio 服务，请通过命令行 `node runner/donegate.mjs mcp` 启动。' };
+  if (cmd === 'flow' || cmd === 'workflow' || cmd === 'workflow-run') return dgCmdFlow(cmd, argv, root);
+  if (cmd === 'harness') return dgCmdHarness(root, pos, flags);
+  if (cmd === 'init') return cmdInit(pos[1] ? resolve(defaultRoot, pos[1]) : root, { discover: Boolean(flags.discover) });
+  return null;
+}
+
 export function dispatchCommand(argv, defaultRoot = process.cwd()) {
   const { flags, pos } = parseCliArgs(argv);
   if (flags.help || pos[0] === 'help' || pos.length === 0) {
     return { exitCode: pos.length === 0 && !flags.help ? 3 : 0, stdout: HELP_TEXT };
   }
-  const root = resolve(typeof flags.root === 'string' ? flags.root : defaultRoot);
+  const root = resolve(strFlag(flags, 'root') || defaultRoot);
   const cmd = pos[0];
-  if (cmd === 'mcp') return { exitCode: 3, stderr: 'mcp 为常驻 stdio 服务，请通过命令行 `node runner/donegate.mjs mcp` 启动。' };
-  if (cmd === 'flow' || cmd === 'workflow' || cmd === 'workflow-run') return dgCmdFlow(cmd, argv, root);
-  if (cmd === 'harness') {
-    return cmdHarness(root, {
-      sub: pos[1] || 'list',
-      targetId: pos[2] || '',
-      dir: flags.dir,
-      configRoot: flags['config-root'],
-      noHooks: Boolean(flags['no-hooks']),
-      fullMcp: Boolean(flags['full-mcp']),
-      json: Boolean(flags.json)
-    });
-  }
-  if (cmd === 'init') return cmdInit(pos[1] ? resolve(defaultRoot, pos[1]) : root, { discover: Boolean(flags.discover) });
   const sub = pos[1];
-  const routed = (cmd === 'contract' ? dgCmdContract(root, sub, pos, flags) : null)
+  const routed = dgCmdTopLevel(cmd, argv, root, defaultRoot, pos, flags)
+    || (cmd === 'contract' ? dgCmdContract(root, sub, pos, flags) : null)
     || dgCmdSliceOrGraph(cmd, root, pos, flags)
     || dgCmdCheckOrTeeth(cmd, root, pos, flags)
     || dgCmdStatusAndGovernance(cmd, sub, root, pos, flags);
   if (routed) return routed;
-
   return { exitCode: 3, stderr: `未知命令：${pos.slice(0, 2).join(' ')}\n运行 node runner/donegate.mjs --help 查看全部十二条命令。` };
 }
 

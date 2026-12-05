@@ -1,5 +1,5 @@
 // 工作台全局撤销与重做引擎（Ctrl+Z / Ctrl+Shift+Z，默认保留 100 步完整状态栈，<= 250 行）
-const WB_HISTORY_SCRIPT = String.raw`
+const WB_HISTORY_SCRIPT = `
 const WB_HISTORY = {
   undoStack: [],
   redoStack: [],

@@ -1,31 +1,18 @@
-import { existsSync } from 'node:fs';
-import { createRequire } from 'node:module';
+import { existsSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { buildProjectAtlas, renderAtlasWorkbenchHtml } from '../runner/atlas/index.mjs';
+import { findLocalChromiumBinary, loadPlaywrightOptional } from '../runner/shared/browser-launch.mjs';
 import { ANCHOR_HEAL_STATUS, collectAdrSupersedeIndex, resolveSelfHealingAnchor } from '../runner/shared/xray-anchor-resolver.mjs';
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
-function loadPlaywrightOptional() {
-  const req = createRequire(import.meta.url);
-  for (const modPath of ['playwright', '/usr/local/donegate-env/cli/node_modules/playwright']) {
-    try {
-      return req(modPath);
-    } catch {
-      // ignore
-    }
-  }
-  return null;
-}
-
 describe('Canvas-Batch 4: trunk-aligned layout, mechanical stats parity, viewport memory, ghost anchors & Infra Tray', () => {
   it('renders Infra Tray, ghost upstream/downstream anchors, per-plane viewport memory, and blocks fake inline rename in headless Chromium', async () => {
-    const pw = loadPlaywrightOptional();
-    const chromiumBin = ['/usr/bin/chromium', '/usr/bin/chromium-browser', '/usr/bin/google-chrome'].find((p) => existsSync(p));
+    const pw = loadPlaywrightOptional(REPO_ROOT);
+    const chromiumBin = findLocalChromiumBinary();
     if (!pw || !chromiumBin || !existsSync(join(REPO_ROOT, 'functions/f01-product-blueprint.json'))) return;
 
     const atlas = buildProjectAtlas(REPO_ROOT);
@@ -173,8 +160,8 @@ describe('Canvas-Batch 5: L4 5-in-1 Anti-Amnesia X-Ray Drawer & 4-Stage Self-Hea
   });
 
   it('opens L4 5-in-1 X-Ray Drawer on L3 product card click, displays code slice & ioExample, and emits DG-TARGET quote', async () => {
-    const pw = loadPlaywrightOptional();
-    const chromiumBin = ['/usr/bin/chromium', '/usr/bin/chromium-browser', '/usr/bin/google-chrome'].find((p) => existsSync(p));
+    const pw = loadPlaywrightOptional(REPO_ROOT);
+    const chromiumBin = findLocalChromiumBinary();
     if (!pw || !chromiumBin || !existsSync(join(REPO_ROOT, 'functions/f01-product-blueprint.json'))) return;
 
     const atlas = buildProjectAtlas(REPO_ROOT);

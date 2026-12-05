@@ -62,7 +62,7 @@ function chWriteAnchor(projectRoot, entries, latestEntry) {
   writeFileSync(ap, JSON.stringify(payload, null, 2) + '\n', 'utf8');
 }
 
-function chVerifyAgainstAnchor(projectRoot, entries, fileExists, anchor) {
+function chVerifyAgainstAnchor(entries, fileExists, anchor) {
   if (anchor?.corrupted) return { ok: false, exitCode: 2, reason: 'chain-anchor.json 锚点文件损坏', entries };
   const minSeq = Number(anchor?.seq || 0);
   if (minSeq <= 0) return null;
@@ -81,7 +81,7 @@ export function readAndVerifyChain(projectRoot) {
   const p = join(projectRoot, '.donegate', 'chain.jsonl');
   const anchor = chReadAnchor(projectRoot);
   if (!existsSync(p)) {
-    const missingErr = chVerifyAgainstAnchor(projectRoot, [], false, anchor);
+    const missingErr = chVerifyAgainstAnchor([], false, anchor);
     return missingErr || { ok: true, entries: [], path: p };
   }
   let raw;
@@ -100,7 +100,7 @@ export function readAndVerifyChain(projectRoot) {
     }
     entries.push(obj);
   }
-  const anchorErr = chVerifyAgainstAnchor(projectRoot, entries, true, anchor);
+  const anchorErr = chVerifyAgainstAnchor(entries, true, anchor);
   return anchorErr || { ok: true, entries, path: p };
 }
 
